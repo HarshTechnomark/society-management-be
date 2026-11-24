@@ -1,5 +1,15 @@
 import { QueryTypes } from 'sequelize';
-import { GuardDevice, InboxItem, Notification, Society, sequelize } from '../../src/models';
+import {
+  GuardDevice,
+  InboxItem,
+  MemberGrant,
+  Notification,
+  Permission,
+  Society,
+  SocietyMember,
+  User,
+  sequelize,
+} from '../../src/models';
 import { setNow } from '../../src/lib/clock';
 import { registerResidents } from '../../src/modules/residents/residents.public';
 import { setResidentPorts } from '../../src/modules/residents/residents.ports';
@@ -11,7 +21,8 @@ import { deviceTokenHash } from '../../src/modules/gate/gate.crypto';
 import type { GateSite } from '../../src/modules/gate/gate.types';
 import type { Ctx } from '../../src/types/context';
 import { systemCtx } from '../../src/types/context';
-import { memberUser } from './access';
+import { as, login, memberUser } from './access';
+import { flushAcl } from '../../src/modules/access-control/access-control.cache';
 import { residentUser } from './residents';
 import { makeBuilding, makeUnit, resetSetup, setupSociety } from './society-setup';
 
@@ -194,3 +205,51 @@ export const ceid = (): string => {
   uuid += 1;
   return `00000000-0000-4000-8000-${String(uuid).padStart(12, '0')}`;
 };
+
+// ------------------------------------------------------------------ part 17.3: HTTP clients of a gate world
+/** Signed-in clients of a `gateWorld()`: the chairman, both A-101 approvers, an A-201 owner and an accountant (no visitor permissions). */
+export async function gateHttp(w: GateWorld) {
+  const asUser = async (id: number, app: 'ADMIN' | 'RESIDENT', societyId?: number) => {
+    const u = (await User.findByPk(id))!;
+    const tu = { id: u.id!, mobile: u.mobile!, email: u.email ?? null, totpSecret: null, recoveryCodes: [] };
+    return as(await login(tu, { app, societyId }), app);
+  };
+  const other = await residentUser(w.society, w.a201, { name: 'Bina Other' });
+  const accountant = await memberUser(w.society, 'accountant', { name: 'Anil Accounts' });
+  return {
+    admin: await asUser(w.adminId, 'ADMIN'),
+    res: await asUser(w.residentId, 'RESIDENT', w.sid),
+    fam: await asUser(w.resident2Id, 'RESIDENT', w.sid),
+    other: other.c,
+    otherId: other.user.id,
+    accountant: as(await login(accountant), 'ADMIN'),
+  };
+}
+
+/** A household DENY grant (BR-03-16) of `keys` for a resident member, then the access cache is flushed. */
+export async function householdDeny(w: GateWorld, userId: number, keys: string[]): Promise<void> {
+  const m = (await SocietyMember.findOne({ where: { societyId: w.sid, userId } }))!;
+  for (const key of keys) {
+    const p = (await Permission.findOne({ where: { key } }))!;
+    await MemberGrant.create({
+      societyId: w.sid,
+      memberId: m.id!,
+      permissionId: p.id!,
+      effect: 'DENY',
+      source: 'HOUSEHOLD',
+      status: 'ACTIVE',
+      startsAt: new Date('2026-01-01T00:00:00Z'),
+      endsAt: null,
+      reason: 'test household deny',
+      grantedBy: w.residentId,
+      expiryReminderSentAt: null,
+      revokedAt: null,
+      revokedBy: null,
+      revokeReason: null,
+      unitId: w.a101,
+      createdBy: null,
+      updatedBy: null,
+    } as never);
+  }
+  await flushAcl();
+}

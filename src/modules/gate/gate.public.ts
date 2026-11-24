@@ -31,6 +31,8 @@ import { assertGatePortsReady } from './gate.ports';
 import { PURGE_ORDER, PURGE_TABLES, purgeGate } from './gate.purge';
 import { notImplemented } from './gate.shared';
 import { getActive, getActiveForUnit } from './gate.sos.core';
+import { daily, visitorLog } from './gate.admin.reports';
+import { decideFromChannel } from './gate.me.channel';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
 
 export { setGatePorts, gatePortCalls } from './gate.ports';
@@ -38,6 +40,7 @@ export type { GatePorts } from './gate.ports';
 export { registerGateEventHandler } from './gate.events';
 export { gateDevice, deviceOf, siteOf, NO_SITE } from './gate.middleware';
 export { gateTx, deferFail } from './gate.shared';
+export { ReadTimeoutError } from './gate.admin.reports';
 export type { EntryDto, GateEvent, GateEventResult, GateSite } from './gate.types';
 
 // ------------------------------------------------------------------ module 09 (BR-09-72), 25
@@ -94,8 +97,8 @@ export const visitorEntries = {
   },
   /** Part 17.3: BR-17-19 with `decisionSource = WHATSAPP` after the approver and permission checks; returns codes, never throws. */
   async decideFromChannel(
-    _ctx: SystemCtx,
-    _input: {
+    ctx: SystemCtx,
+    input: {
       societyId: number;
       entryId: number;
       userId: number;
@@ -103,7 +106,7 @@ export const visitorEntries = {
       channel: 'WHATSAPP';
     },
   ): Promise<{ status: string; code?: string }> {
-    return { status: 'REJECTED', code: ERR.notImplemented };
+    return decideFromChannel(ctx, input);
   },
 };
 
@@ -142,11 +145,11 @@ export type ListQ = {
   piiClass?: 'masked' | 'unmasked';
 };
 export const gateReports = {
-  /** Part 17.3. */
+  /** Part 17.3 (`gate.admin.reports.ts`). */
   async visitorLog(
-    _societyId: number,
-    _q: ListQ & { visitorType?: string; status?: string; unitId?: number },
-    _opts: ReadOpts,
+    societyId: number,
+    q: ListQ & { visitorType?: string; status?: string; unitId?: number },
+    opts: ReadOpts,
   ): Promise<{
     rows: {
       entryId: number;
@@ -166,7 +169,7 @@ export const gateReports = {
     total: number;
     totals?: { byType: Record<string, number> };
   }> {
-    throw notImplemented('gateReports.visitorLog');
+    return visitorLog(societyId, q, opts);
   },
   /** Part 17.4. */
   async incidents(
@@ -192,11 +195,11 @@ export const gateReports = {
   },
 };
 export const gateStats = {
-  /** Part 17.3. */
+  /** Part 17.3 (`gate.admin.reports.ts`). */
   async daily(
-    _societyId: number,
-    _from: string,
-    _to: string,
+    societyId: number,
+    from: string,
+    to: string,
   ): Promise<
     {
       date: string;
@@ -208,7 +211,7 @@ export const gateStats = {
       patrolScanPct: number | null;
     }[]
   > {
-    throw notImplemented('gateStats.daily');
+    return daily(societyId, from, to);
   },
 };
 
