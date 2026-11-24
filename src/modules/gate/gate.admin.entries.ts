@@ -1,5 +1,7 @@
 import { Op, type WhereOptions } from 'sequelize';
-import { AuditLog, VisitorEntry, sequelize } from '../../models';
+import { AuditLog, Visitor, VisitorEntry, sequelize } from '../../models';
+import { maskMobile } from './gate.crypto';
+import { now } from '../../lib/clock';
 import { audit } from '../../utils/audit';
 import { AppError, NotFoundError, UnprocessableError } from '../../utils/errors';
 import type { Ctx } from '../../types/context';
@@ -117,7 +119,7 @@ export async function listEntries(ctx: Ctx, q: EntryFilters & Paging) {
     limit: q.limit,
     offset: (q.page - 1) * q.limit,
   });
-  const dtos = await entryDtos(societyId, rows, { viewer: 'ADMIN', unmasked: canSeeMobiles(ctx) });
+  const dtos = await entryDtos(societyId, rows, { viewer: 'ADMIN', unmasked: false });
   return { items: dtos.map(withVia), pagination: pagination(q, count) };
 }
 
@@ -144,9 +146,14 @@ export async function getEntry(ctx: Ctx, id: number) {
   const societyId = societyIdOf(ctx);
   const e = await VisitorEntry.findOne({ where: { id, societyId } });
   if (!e) throw new NotFoundError(ERR.entryNotFound, 'Visitor entry not found');
-  const dto = await entryDto(societyId, e, { viewer: 'ADMIN', unmasked: canSeeMobiles(ctx) });
+  const dto = await entryDto(societyId, e, { viewer: 'ADMIN', unmasked: false });
   const rows = await AuditLog.findAll({
-    where: { societyId, entityType: ENTITY.visitorEntry, entityId: String(id) },
+    where: {
+      societyId,
+      entityType: ENTITY.visitorEntry,
+      entityId: String(id),
+      action: { [Op.ne]: MOBILE_REVEALED },
+    },
     order: [['id', 'ASC']],
   });
   const timeline: { at: Date | undefined; label: string; byName: string | null; note: string | null }[] =
@@ -168,6 +175,39 @@ export async function getEntry(ctx: Ctx, id: number) {
     });
   if (!timeline.length) timeline.push({ at: e.createdAt, label: 'Entry recorded', byName: null, note: null });
   return { ...withVia(dto), timeline };
+}
+
+/** Audit action of a mobile reveal (module 09 pattern `residents.resident.contacts_revealed`; the foundation's `AUDIT` has no key for it). */
+export const MOBILE_REVEALED = 'gate.visitor_entry.mobile_revealed';
+
+/**
+ * `GET /visitors/entries/:id/mobile` → `{ mobile }` (spec 11.1, BR-17-59): the list and detail always carry `mobileMasked`; the full number is
+ * served here to holders of `residents.contacts.view` only, with an audit row per reveal (as module 09 `GET /residents/:id?reveal=contacts`).
+ */
+export async function revealEntryMobile(ctx: Ctx, id: number): Promise<{ mobile: string | null }> {
+  const societyId = societyIdOf(ctx);
+  const e = await VisitorEntry.findOne({ where: { id, societyId }, attributes: ['id', 'visitorId'] });
+  if (!e) throw new NotFoundError(ERR.entryNotFound, 'Visitor entry not found');
+  const v = await Visitor.findOne({
+    where: { id: e.visitorId, societyId },
+    attributes: ['id', 'name', 'mobile', 'anonymisedAt'],
+  });
+  const mobile = v && !v.anonymisedAt ? (v.mobile ?? null) : null;
+  await sequelize.transaction(t =>
+    audit(
+      ctx,
+      {
+        action: MOBILE_REVEALED,
+        entityType: ENTITY.visitorEntry,
+        entityId: id,
+        entityLabel: v?.name ?? null,
+        after: { mobileMasked: mobile ? maskMobile(mobile) : null },
+        societyId,
+      },
+      t,
+    ),
+  );
+  return { mobile };
 }
 
 /** `GET /visitors/entries/:id/photo-url` → `{ url, expiresAt }` (404 PHOTO_NOT_AVAILABLE). */
@@ -260,7 +300,7 @@ export async function exportEntries(
     after: { filter, rows: dtos.length, mobiles: unmasked ? 'full' : 'masked' },
     societyId,
   });
-  const day = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const day = new Date(now().getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
   return { csv: `${lines.join('\r\n')}\r\n`, rows: dtos.length, filename: `visitor-log-${day}.csv` };
 }
 

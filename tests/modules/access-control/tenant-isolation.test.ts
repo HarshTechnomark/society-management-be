@@ -519,6 +519,16 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/notices/:id/acknowledge',
       'GET /me/notices/:id/attachments/:fileId/download-url',
       'POST /notifications/:id/read',
+      // module 17 (17.3 admin): another society's entry, pass, parcel or blacklist id is 404 with its entity code on every admin visitor route
+      // (tests/modules/gate/gate.admin.test.ts "tenant isolation (T17-32)")
+      'GET /visitors/entries/:id',
+      'GET /visitors/entries/:id/photo-url',
+      'GET /visitors/entries/:id/mobile',
+      'POST /visitors/entries/:id/exit',
+      'POST /visitors/passes/:id/cancel',
+      'POST /visitors/deliveries/:id/return',
+      'PATCH /visitors/blacklist/:id',
+      'POST /visitors/blacklist/:id/remove',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

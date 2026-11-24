@@ -10,7 +10,14 @@ import { created, ok, okList } from '../../utils/response';
 import { routeMeta } from '../societies/societies.guard';
 import { ENT, PERM } from './gate.constants';
 import { adminSchemas as s } from './gate.admin.validation';
-import { adminExit, entryPhotoUrl, exportEntries, getEntry, listEntries } from './gate.admin.entries';
+import {
+  adminExit,
+  entryPhotoUrl,
+  exportEntries,
+  getEntry,
+  listEntries,
+  revealEntryMobile,
+} from './gate.admin.entries';
 import {
   cancelAdminPass,
   createAdminPass,
@@ -88,6 +95,17 @@ r.get(
   feature(ENT.typesPurpose, true),
   validate({ params: s.idParam }),
   h(async (req, res) => ok(res, await entryPhotoUrl(req.ctx, v(req).params.id))),
+);
+// spec 11.1 / BR-17-59: list and detail carry the masked mobile; "Show number" reveals it here (contacts permission, audited as module 09 does)
+r.get(
+  '/visitors/entries/:id/mobile',
+  routeMeta({ noSupportAccess: true }),
+  society(),
+  can(PERM.visitorsView),
+  can(PERM.contactsView),
+  feature(ENT.typesPurpose, true),
+  validate({ params: s.idParam }),
+  h(async (req, res) => ok(res, await revealEntryMobile(req.ctx, v(req).params.id))),
 );
 r.post(
   '/visitors/entries/:id/exit',

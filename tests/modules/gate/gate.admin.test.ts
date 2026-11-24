@@ -68,7 +68,18 @@ describe('visitor log, detail, export, exit (8.11.1 to 8.11.3)', () => {
       approvedVia: 'Web push',
       entryGate: { id: w.gate1, name: 'Main Gate' },
     });
-    expect(row.visitor.mobile).toBe('9812300001'); // chairman holds residents.contacts.view
+    // spec 11.1, BR-17-59: the list and detail are masked for everyone; the reveal route needs residents.contacts.view and is audited
+    expect(JSON.stringify(all.body)).not.toContain('9812300001');
+    expect(row.visitor.mobileMasked).toMatch(/^98XXXXX\d{3}$/);
+    const shown = await http.admin('get', `/visitors/entries/${a.id}/mobile`);
+    expect(shown.status, JSON.stringify(shown.body)).toBe(200);
+    expect(shown.body.data).toEqual({ mobile: '9812300001' });
+    const revealAudit = await AuditLog.findOne({
+      where: { action: 'gate.visitor_entry.mobile_revealed', entityId: String(a.id) },
+    });
+    expect(revealAudit).not.toBeNull();
+    expect(JSON.stringify(revealAudit!.after)).not.toContain('9812300001');
+    expect((await committee('get', `/visitors/entries/${a.id}/mobile`)).body.code).toBe('PERMISSION_DENIED');
     const masked = await committee('get', '/visitors/entries');
     expect(masked.status).toBe(200);
     expect(JSON.stringify(masked.body)).not.toContain('9812300001');
@@ -303,9 +314,54 @@ describe('tenant isolation (T17-32)', () => {
     expect(
       (await o.admin('post', `/visitors/entries/${e.id}/exit`, { reason: 'Left', version: 1 })).body.code,
     ).toBe('VISITOR_ENTRY_NOT_FOUND');
-    expect((await o.admin('post', `/visitors/passes/999999/cancel`, { version: 1 })).body.code).toBe(
-      'PASS_NOT_FOUND',
+    expect((await o.admin('get', `/visitors/entries/${e.id}/mobile`)).body.code).toBe(
+      'VISITOR_ENTRY_NOT_FOUND',
     );
-    expect((await o.res('get', `/me/visitors/${e.id}`)).body.code).toBe('VISITOR_ENTRY_NOT_FOUND');
+    const pass = await http.admin(
+      'post',
+      '/visitors/passes',
+      {
+        passType: 'ONE_TIME',
+        unitId: w.a101,
+        visitorType: 'GUEST',
+        visitorName: 'Iso Guest',
+        validFrom: new Date(now().getTime() + 3_600_000).toISOString(),
+        validUntil: new Date(now().getTime() + 7_200_000).toISOString(),
+      },
+      { headers: idem() },
+    );
+    expect(pass.status).toBe(201);
+    expect(
+      (await o.admin('post', `/visitors/passes/${pass.body.data.id}/cancel`, { version: 1 })).body.code,
+    ).toBe('PASS_NOT_FOUND');
+    const d = (await gateTx(t =>
+      receiveDelivery(w.guard, w.site, { clientEventId: ceid(), unitId: w.a101, courierName: 'Amazon' }, t),
+    )) as { id: number };
+    expect(
+      (await o.admin('post', `/visitors/deliveries/${d.id}/return`, { reason: 'Refused', version: 1 })).body
+        .code,
+    ).toBe('DELIVERY_NOT_FOUND');
+    const bl = await http.admin(
+      'post',
+      '/visitors/blacklist',
+      { personName: 'Iso Person', action: 'WATCH', reason: 'Seen loitering' },
+      { headers: idem() },
+    );
+    expect(bl.status).toBe(201);
+    expect(
+      (await o.admin('patch', `/visitors/blacklist/${bl.body.data.id}`, { reason: 'Changed it', version: 1 }))
+        .body.code,
+    ).toBe('BLACKLIST_ENTRY_NOT_FOUND');
+    expect(
+      (
+        await o.admin('post', `/visitors/blacklist/${bl.body.data.id}/remove`, {
+          reason: 'Changed it',
+          version: 1,
+        })
+      ).body.code,
+    ).toBe('BLACKLIST_ENTRY_NOT_FOUND');
+    // and the other society's lists do not show them
+    expect((await o.admin('get', '/visitors/entries')).body.data).toEqual([]);
+    expect((await o.admin('get', '/visitors/blacklist')).body.data).toEqual([]);
   });
 });
