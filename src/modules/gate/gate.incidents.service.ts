@@ -20,6 +20,7 @@ import {
   type Severity,
 } from './gate.constants';
 import { createIncident } from './gate.incidents.core';
+import { placeholderFiles } from '../societies/societies.ports';
 import { gatePorts } from './gate.ports';
 import { assertReopenWindow } from './gate.rules';
 import { lockRow, nodeNames, societyIdOf, touchReports, unitLabels, userNames } from './gate.shared';
@@ -52,13 +53,13 @@ export async function incidentDtos(rows: SecurityIncident[], t?: Transaction, wi
   const out = [];
   for (const r of rows) {
     const fileIds = gatePorts().files.list('security_incident', r.id);
-    // the module 01 files port carries no file name yet: the evidence is named by its position
+    // name from the module 01 file metadata (the placeholder store until the files service exists); position as a last resort
     const files: { fileId: number; url: string | null; name: string }[] = [];
     for (const [i, fileId] of fileIds.entries())
       files.push({
         fileId,
         url: withFiles ? ((await gatePorts().files.downloadUrl(fileId, 15))?.url ?? null) : null,
-        name: `Evidence ${i + 1}`,
+        name: placeholderFiles.get(fileId)?.name ?? `Evidence ${i + 1}`,
       });
     const involved = (r.involvedUnitIds ?? []).map(Number);
     out.push({
