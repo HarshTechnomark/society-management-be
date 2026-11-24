@@ -151,6 +151,7 @@ Spec 8.10, 8.11, 8.7.4 resident and admin rows; BR-17-19, 27 to 30, 52, 59. Rout
 - Tables written: `visitor_passes` (through `createPass`, `cancelPass`, `regenerateCode`), `visitor_entries` (`decideByResident`, admin `exitEntry`), `deliveries`
   (`allowHandover`, `returnDelivery`), `blacklist_entries` (CRUD: BR-17-52, `staff.onBlacklistChanged` for mobile entries, realtime `gate.blacklist.changed`).
 - Replaces in `gate.public.ts`: `gateReports.visitorLog`, `gateStats.daily`, `visitorEntries.decideFromChannel` (module 16 WhatsApp replies).
+- [x] Resident half done (`gate.me.{routes,service,validation,channel}.ts`; tests `gate.me.test.ts`, `gate.me.guards.test.ts`). It reuses `passView`, `canSeeMobiles`, `pagination`, `photoUrl`, `resolveRange` and the `idParam`, `many`, `page`, `limit`, `sortOrder`, `text`, `version`, `dateish`, `passBodyShape`, `passBodyRules` schemas from the admin half.
 
 ### 17.4 SOS, incidents, access cards, key register, jobs, realtime, notifications (prefix `gate.sos`, `gate.incidents`, `gate.cards`, `gate.keys`, `gate.jobs.part4`)
 
