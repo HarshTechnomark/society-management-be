@@ -5,6 +5,7 @@ import {
   EmergencyResponse,
   InboxItem,
   Society,
+  SosAlert,
   closeDb,
 } from '../../../src/models';
 import { listInbox } from '../../../src/lib/inbox';
@@ -460,24 +461,54 @@ describe('responses, roll-call, updates, end states (8.26 to 8.30)', () => {
       permissions: new Set<string>(),
       unitIds: [],
     };
+    // real SOS rows: emergency_broadcasts.sosAlertId has an FK to sos_alerts (module 17, fk_emergency_sos)
+    // one active SOS per unit (uq_sos_active_unit): each row its own unit
+    const sos = async (unitId: number) =>
+      (
+        await SosAlert.create({
+          societyId: w.sid,
+          raisedByUserId: w.chairId,
+          raisedVia: 'ADMIN',
+          unitId,
+          locationNodeId: null,
+          category: 'MEDICAL',
+          note: null,
+          latitude: null,
+          longitude: null,
+          lastEscalatedAt: null,
+          acknowledgedByUserId: null,
+          acknowledgedAt: null,
+          responderStatus: null,
+          responderUpdatedAt: null,
+          resolvedByUserId: null,
+          resolvedAt: null,
+          resolutionNote: null,
+          incidentId: null,
+          clientEventId: null,
+          createdBy: null,
+          updatedBy: null,
+        } as never)
+      ).id!;
+    const sos1 = await sos(w.a101);
+    const sos2 = await sos(w.a102);
     const first = await emergency.startFromSos(ctx, {
-      sosAlertId: 777,
+      sosAlertId: sos1,
       type: 'MEDICAL',
       message: 'Resident in A-101 pressed SOS',
     });
     expect(first.created).toBe(true);
     const again = await emergency.startFromSos(ctx, {
-      sosAlertId: 777,
+      sosAlertId: sos1,
       type: 'MEDICAL',
       message: 'Resident in A-101 pressed SOS',
     });
     expect(again).toEqual({ broadcastId: first.broadcastId, created: false });
     const other = await emergency.startFromSos(ctx, {
-      sosAlertId: 778,
+      sosAlertId: sos2,
       type: 'MEDICAL',
       message: 'Second SOS in the same minute',
     });
     expect(other).toEqual({ broadcastId: first.broadcastId, created: false });
-    expect((await EmergencyBroadcast.findByPk(first.broadcastId))!.sosAlertId).toBe(777);
+    expect((await EmergencyBroadcast.findByPk(first.broadcastId))!.sosAlertId).toBe(sos1);
   }, 60_000);
 });
