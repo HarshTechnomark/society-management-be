@@ -180,10 +180,13 @@ describe('passes and parcels (admin rows)', () => {
     const flat = await http.admin(
       'post',
       '/visitors/passes',
-      { ...base, unitId: w.a201 },
+      { ...base, unitId: w.a201, visitorMobile: '9812300077', sendToVisitor: false },
       { headers: idem() },
     );
     expect(flat.status, JSON.stringify(flat.body)).toBe(201);
+    // admin pass responses are masked for every caller, even with residents.contacts.view (like the visitor log list)
+    expect(flat.body.data.visitorMobile).toBeUndefined();
+    expect(flat.body.data.visitorMobileMasked).toBe('98XXXXX077');
     expect(flat.body.data).not.toHaveProperty('code');
     expect(flat.body.data).not.toHaveProperty('qrToken');
     expect(flat.body.data).toMatchObject({ hostType: 'UNIT', unitLabel: 'A-201', status: 'ACTIVE' });
@@ -199,12 +202,20 @@ describe('passes and parcels (admin rows)', () => {
     const list = await http.admin('get', '/visitors/passes', undefined, { query: { hostType: 'SOCIETY' } });
     expect(list.body.data.map((p: { id: number }) => p.id)).toEqual([soc.body.data.id]);
     expect(JSON.stringify(list.body)).not.toMatch(/"code"|qrToken/);
+    const flatList = await http.admin('get', '/visitors/passes', undefined, {
+      query: { unitId: String(w.a201) },
+    });
+    const listed = flatList.body.data.find((p: { id: number }) => p.id === flat.body.data.id);
+    expect(listed).toMatchObject({ visitorMobileMasked: '98XXXXX077' });
+    expect(JSON.stringify(flatList.body)).not.toContain('9812300077');
 
     const c = await http.admin('post', `/visitors/passes/${flat.body.data.id}/cancel`, {
       version: 1,
       reason: 'Wrong flat',
     });
     expect(c.body.data.status).toBe('CANCELLED');
+    expect(c.body.data.visitorMobile).toBeUndefined();
+    expect(c.body.data.visitorMobileMasked).toBe('98XXXXX077');
     // the A-101 resident does not see A-201 passes
     expect((await http.res('get', `/me/visitor-passes/${flat.body.data.id}`)).body.code).toBe(
       'PASS_NOT_FOUND',

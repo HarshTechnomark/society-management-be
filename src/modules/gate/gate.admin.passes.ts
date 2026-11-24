@@ -8,14 +8,17 @@ import { deliveryDto, passDto } from './gate.dto';
 import { returnDelivery } from './gate.deliveries.core';
 import { cancelPass, createPass, type CreatePassInput } from './gate.passes.core';
 import { gateTx, societyIdOf } from './gate.shared';
-import { canSeeMobiles, pagination, resolveRange, type Paging } from './gate.admin.shared';
+import { pagination, resolveRange, type Paging } from './gate.admin.shared';
 
 /** Admin passes (8.10.3 admin, 8.10.4) and the parcel register (8.7.4 admin rows). Admin routes never return a pass code or QR token. */
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, m => `\\${m}`)}%`;
 const DAY = 86_400_000;
 
-/** A pass for a viewer: the plain mobile only for `residents.contacts.view` holders or the host who typed it (BR-17-59). */
+/**
+ * A pass for a `/me` viewer: the plain mobile only for the host who typed it or `residents.contacts.view` holders (BR-17-59).
+ * Admin pass routes never use the unmasked form: like the visitor log list, they return `visitorMobileMasked` only.
+ */
 export async function passView(p: VisitorPass, opts: { unmasked: boolean }) {
   const dto = await passDto(p);
   return opts.unmasked ? { ...dto, visitorMobile: p.visitorMobile } : dto;
@@ -55,9 +58,8 @@ export async function listAdminPasses(
     limit: q.limit,
     offset: (q.page - 1) * q.limit,
   });
-  const unmasked = canSeeMobiles(ctx);
   return {
-    items: await Promise.all(rows.map(p => passView(p, { unmasked }))),
+    items: await Promise.all(rows.map(p => passDto(p))),
     pagination: pagination(q, count),
   };
 }
@@ -66,14 +68,14 @@ export async function listAdminPasses(
 export async function createAdminPass(ctx: Ctx, body: CreatePassInput) {
   const made = await gateTx(t => createPass(ctx, body, { admin: true }, t));
   const p = (await VisitorPass.findByPk(made.id))!;
-  return passView(p, { unmasked: canSeeMobiles(ctx) });
+  return passDto(p);
 }
 
 export async function cancelAdminPass(ctx: Ctx, id: number, body: { reason?: string; version: number }) {
   const p = await gateTx(t =>
     cancelPass(ctx, id, { reason: body.reason ?? null, version: body.version, admin: true }, t),
   );
-  return passView(p, { unmasked: canSeeMobiles(ctx) });
+  return passDto(p);
 }
 
 // ------------------------------------------------------------------ parcel register (8.7.4)
