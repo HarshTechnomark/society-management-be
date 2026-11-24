@@ -519,6 +519,17 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/notices/:id/acknowledge',
       'GET /me/notices/:id/attachments/:fileId/download-url',
       'POST /notifications/:id/read',
+      // module 17 (17.4): another society's access card id is 404 ACCESS_CARD_NOT_FOUND and key entry id 404 KEY_ENTRY_NOT_FOUND on every route, the gate
+      // return included (tests/modules/gate/gate.cards.routes.test.ts and gate.keys.routes.test.ts, "T17-32 ..." tests)
+      'GET /security/access-cards/:id',
+      'POST /security/access-cards/:id/block',
+      'POST /security/access-cards/:id/unblock',
+      'POST /security/access-cards/:id/return',
+      'POST /security/access-cards/:id/report-lost',
+      'POST /security/access-cards/:id/cancel',
+      'POST /security/key-register/:id/return',
+      'POST /security/key-register/:id/report-lost',
+      'POST /gate/keys/:id/return',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

@@ -65,9 +65,7 @@ const BATCH = 500;
 
 /** Societies a job with this tag may touch (BR-05-14 through `societyAllowed`), among `ids` (every society when omitted). */
 async function allowed(tag: JobTag, ids?: number[]): Promise<Set<number>> {
-  const list = ids
-    ? [...new Set(ids)]
-    : (await Society.findAll({ attributes: ['id'] })).map(r => r.id!);
+  const list = ids ? [...new Set(ids)] : (await Society.findAll({ attributes: ['id'] })).map(r => r.id!);
   const out = new Set<number>();
   for (const id of list) if (await societyAllowed(id, tag)) out.add(id);
   return out;
