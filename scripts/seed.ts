@@ -27,6 +27,8 @@ import { registerSocietySetup } from '../src/modules/society-setup/society-setup
 import { wireApprovalsPorts } from '../src/modules/approvals/approvals.wire';
 import { registerCommunication } from '../src/modules/communication/communication.public';
 import { registerHelpdesk } from '../src/modules/helpdesk/helpdesk.public';
+import { registerGate } from '../src/modules/gate/gate.public';
+import { seedGate } from '../seeders/gate';
 import { registerApprovals } from '../src/modules/approvals/approvals.public';
 import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
@@ -66,6 +68,7 @@ async function main(): Promise<void> {
   registerApprovals(); // module 14: notification templates and the notify job the requests enqueue
   registerHelpdesk(); // module 15: export provider, purge handler, queue, unit guard
   registerCommunication(); // module 16: the real notify() engine, export provider, purge handler, queue
+  registerGate(); // module 17: templates, export provider, purge handler, queue, module 05/08/09/13 hooks
   const cat = await seedSubscriptionCatalogue();
   out(
     `subscriptions-catalogue: plans created ${cat.plansCreated}, entitlement rows added ${cat.rowsAdded}, add-ons created ${cat.addonsCreated}`,
@@ -151,6 +154,10 @@ async function main(): Promise<void> {
     out(
       `communication: created ${comm.created.join('; ') || 'none'}, skipped ${comm.skipped.join('; ') || 'none'}`,
     );
+    // module 17: 7.16 demo gate data (guards, devices, visitors, passes, deliveries, patrol, incidents, cards, keys)
+    const gt = await seedGate();
+    out(`gate: created ${gt.created.join('; ') || 'none'}, skipped ${gt.skipped.join('; ') || 'none'}`);
+    for (const [name, token] of Object.entries(gt.deviceTokens)) out(`  gate device ${name}: sa_gate_device=${token}`);
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

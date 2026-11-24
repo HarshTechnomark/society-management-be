@@ -1,0 +1,60 @@
+'use strict';
+/** Module 17 section 7.11: `sos_alerts`. */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE sos_alerts (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        raisedByUserId BIGINT UNSIGNED NOT NULL,
+        raisedVia VARCHAR(14) NOT NULL,
+        unitId BIGINT UNSIGNED NULL,
+        locationNodeId BIGINT UNSIGNED NULL,
+        category VARCHAR(10) NOT NULL,
+        note VARCHAR(300) NULL,
+        latitude DECIMAL(9,6) NULL,
+        longitude DECIMAL(9,6) NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'RAISED',
+        escalationLevel TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        lastEscalatedAt DATETIME(3) NULL,
+        acknowledgedByUserId BIGINT UNSIGNED NULL,
+        acknowledgedAt DATETIME(3) NULL,
+        responderStatus VARCHAR(12) NULL,
+        responderUpdatedAt DATETIME(3) NULL,
+        resolvedByUserId BIGINT UNSIGNED NULL,
+        resolvedAt DATETIME(3) NULL,
+        resolutionNote VARCHAR(1000) NULL,
+        incidentId BIGINT UNSIGNED NULL,
+        activeUnitKey BIGINT UNSIGNED GENERATED ALWAYS AS (IF(status IN ('RAISED','ACKNOWLEDGED'), unitId, NULL)) STORED,
+        clientEventId CHAR(36) NULL,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_sos_active_unit (societyId, activeUnitKey),
+        UNIQUE KEY uq_sos_client_event (societyId, clientEventId),
+        KEY ix_sos_status (societyId, status, createdAt),
+        KEY ix_sos_unit (societyId, unitId, createdAt),
+        KEY ix_sos_escalate (status, lastEscalatedAt),
+        KEY ix_sos_raised_by (raisedByUserId),
+        KEY ix_sos_unit_fk (unitId),
+        KEY ix_sos_node (locationNodeId),
+        KEY ix_sos_incident (incidentId),
+        CONSTRAINT fk_sos_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_sos_raised_by FOREIGN KEY (raisedByUserId) REFERENCES users (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_sos_unit FOREIGN KEY (unitId) REFERENCES units (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_sos_node FOREIGN KEY (locationNodeId) REFERENCES location_nodes (id) ON DELETE RESTRICT,
+        CONSTRAINT ck_sos_via CHECK (raisedVia IN ('RESIDENT_APP','GATE','ADMIN')),
+        CONSTRAINT ck_sos_category CHECK (category IN ('MEDICAL','FIRE','SECURITY','ELDER','OTHER')),
+        CONSTRAINT ck_sos_status CHECK (status IN ('RAISED','ACKNOWLEDGED','RESOLVED','CANCELLED','FALSE_ALARM')),
+        CONSTRAINT ck_sos_responder CHECK (responderStatus IS NULL OR responderStatus IN ('ON_THE_WAY','REACHED')),
+        CONSTRAINT ck_sos_level CHECK (escalationLevel <= 5),
+        CONSTRAINT ck_sos_place CHECK (unitId IS NOT NULL OR locationNodeId IS NOT NULL)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  },
+  async down(qi) {
+    await qi.sequelize.query('DROP TABLE IF EXISTS sos_alerts');
+  },
+};

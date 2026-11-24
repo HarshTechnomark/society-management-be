@@ -1,0 +1,212 @@
+import type { Transaction } from 'sequelize';
+import { VisitorEntry, sequelize } from '../../models';
+import { now } from '../../lib/clock';
+import { AppError } from '../../utils/errors';
+import type { Ctx } from '../../types/context';
+import { ENTITY, ERR, LIMITS, type GateEventType } from './gate.constants';
+import { collectDelivery, receiveDelivery, returnDelivery } from './gate.deliveries.core';
+import { createIncident } from './gate.incidents.core';
+import { admitPass } from './gate.passes.core';
+import { isDeferred, notFound } from './gate.shared';
+import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
+import type { GateEvent, GateEventResult, GateSite } from './gate.types';
+import {
+  cancelEntry,
+  checkInEntry,
+  createWalkIn,
+  exitEntry,
+  recordGuardDecision,
+} from './gate.visitors.core';
+
+/**
+ * 8.12.3 `gateEvents.apply`: module 27's batch sync calls it for each queued item, in device order, each in its own transaction `t`. A handler returns
+ * the entity and whether the row is a replay or carries a `syncConflict`; errors become `REJECTED` with the online error code (module 27 never retries
+ * them). Handlers are registered per event type: the foundation registers visitor, pass, delivery, SOS and incident events; 17.1 registers
+ * `PATROL_SCAN` and 17.4 `KEY_ISSUE` / `KEY_RETURN` (one `registerGateEventHandler` line each). Parts may replace a foundation handler with one that
+ * validates the payload with their route's Zod schema.
+ */
+export interface GateEventHandlerResult {
+  entityType: string;
+  entityId: number | null;
+  duplicate?: boolean;
+  conflict?: boolean;
+}
+export type GateEventHandler = (
+  ctx: Ctx,
+  site: GateSite,
+  event: GateEvent & { targetId?: number },
+  t: Transaction,
+) => Promise<GateEventHandlerResult | ReturnType<typeof import('./gate.shared').deferFail>>;
+
+const handlers = new Map<GateEventType, GateEventHandler>();
+export function registerGateEventHandler(type: GateEventType, fn: GateEventHandler): void {
+  handlers.set(type, fn);
+}
+export const gateEventHandlers = (): ReadonlyMap<GateEventType, GateEventHandler> => handlers;
+
+const p = <T = Record<string, unknown>>(e: GateEvent) =>
+  ({ ...e.payload, clientEventId: e.clientEventId, deviceRecordedAt: e.deviceRecordedAt }) as unknown as T;
+
+/** The entry an action refers to: `targetId`, or the entry created offline in the same batch (`targetClientEventId`). */
+async function entryTarget(ctx: Ctx, e: GateEvent, t: Transaction): Promise<number> {
+  if (e.targetId) return e.targetId;
+  if (e.targetClientEventId) {
+    const row = await VisitorEntry.findOne({
+      where: { societyId: ctx.society!.id, clientEventId: e.targetClientEventId },
+      attributes: ['id'],
+      transaction: t,
+    });
+    if (row) return row.id;
+  }
+  throw notFound(ERR.entryNotFound, 'Visitor entry');
+}
+
+export function registerFoundationEventHandlers(): void {
+  registerGateEventHandler('VISITOR_ENTRY_CREATE', async (ctx, site, e, t) => {
+    const r = await createWalkIn(ctx, site, p(e), t);
+    if (isDeferred(r)) return r;
+    return {
+      entityType: ENTITY.visitorEntry,
+      entityId: r.entries[0]?.id ?? null,
+      duplicate: r.duplicate,
+      conflict: r.entries.some(x => x.syncConflict),
+    };
+  });
+  registerGateEventHandler('VISITOR_ENTRY_DECISION', async (ctx, site, e, t) => {
+    const d = await recordGuardDecision(ctx, site, await entryTarget(ctx, e, t), p(e), t);
+    return { entityType: ENTITY.visitorEntry, entityId: d.id };
+  });
+  registerGateEventHandler('VISITOR_ENTRY_CHECK_IN', async (ctx, site, e, t) => {
+    const d = await checkInEntry(ctx, site, await entryTarget(ctx, e, t), p(e), t);
+    return { entityType: ENTITY.visitorEntry, entityId: d.id };
+  });
+  registerGateEventHandler('VISITOR_ENTRY_EXIT', async (ctx, site, e, t) => {
+    const d = await exitEntry(ctx, site, await entryTarget(ctx, e, t), p(e), t);
+    return { entityType: ENTITY.visitorEntry, entityId: d.id, conflict: d.syncConflict === 'EXIT_DUPLICATE' };
+  });
+  registerGateEventHandler('VISITOR_ENTRY_CANCEL', async (ctx, site, e, t) => {
+    const d = await cancelEntry(ctx, site, await entryTarget(ctx, e, t), p(e), t);
+    return { entityType: ENTITY.visitorEntry, entityId: d.id };
+  });
+  registerGateEventHandler('PASS_ADMIT', async (ctx, site, e, t) => {
+    const r = await admitPass(ctx, site, p(e), t);
+    if (isDeferred(r)) return r;
+    return {
+      entityType: ENTITY.visitorEntry,
+      entityId: r.entry.id,
+      duplicate: r.duplicate,
+      conflict: r.entry.syncConflict === 'PASS_OVERUSED' || r.entry.syncConflict === 'PASS_CANCELLED',
+    };
+  });
+  registerGateEventHandler('DELIVERY_RECEIVE', async (ctx, site, e, t) => {
+    const r = await receiveDelivery(ctx, site, p(e), t);
+    return { entityType: ENTITY.delivery, entityId: r.id, duplicate: r.duplicate };
+  });
+  registerGateEventHandler('DELIVERY_COLLECT', async (ctx, site, e, t) => {
+    if (!e.targetId) throw notFound(ERR.deliveryNotFound, 'Delivery');
+    const r = await collectDelivery(ctx, site, e.targetId, p(e), t);
+    if (isDeferred(r)) return r;
+    return { entityType: ENTITY.delivery, entityId: r.id };
+  });
+  registerGateEventHandler('DELIVERY_RETURN', async (ctx, _site, e, t) => {
+    if (!e.targetId) throw notFound(ERR.deliveryNotFound, 'Delivery');
+    const r = await returnDelivery(ctx, e.targetId, p(e), t);
+    return { entityType: ENTITY.delivery, entityId: r.id };
+  });
+  registerGateEventHandler('INCIDENT_CREATE', async (ctx, _site, e, t) => {
+    const r = await createIncident(ctx, p(e), { source: 'GUARD' }, t);
+    return { entityType: ENTITY.incident, entityId: r.incident.id, duplicate: r.duplicate };
+  });
+  registerGateEventHandler('SOS_RAISE', async (ctx, site, e, t) => {
+    const r = await raiseSos(ctx, { via: 'GATE', site }, p(e), t);
+    return { entityType: ENTITY.sos, entityId: r.id, duplicate: r.duplicate };
+  });
+  registerGateEventHandler('SOS_ACK', async (ctx, _site, e, t) => {
+    if (!e.targetId) throw notFound(ERR.sosNotFound, 'SOS');
+    const r = await acknowledgeSos(ctx, e.targetId, t);
+    return { entityType: ENTITY.sos, entityId: r.id };
+  });
+  registerGateEventHandler('SOS_RESOLVE', async (ctx, _site, e, t) => {
+    if (!e.targetId) throw notFound(ERR.sosNotFound, 'SOS');
+    const r = await resolveSos(ctx, e.targetId, p(e), t);
+    return { entityType: ENTITY.sos, entityId: r.id };
+  });
+}
+
+/**
+ * 8.12.3: applies one offline event. `site` is the device of the batch. Events older than 72 hours are `REJECTED OFFLINE_EVENT_TOO_OLD`; a
+ * `deferFail` result is REJECTED with its code (the transaction still commits the counter it wrote).
+ */
+export async function applyGateEvent(
+  ctx: Ctx,
+  site: GateSite,
+  event: GateEvent,
+  t: Transaction,
+): Promise<GateEventResult> {
+  const fn = handlers.get(event.type);
+  const entityGuess = event.type.startsWith('DELIVERY')
+    ? ENTITY.delivery
+    : event.type.startsWith('SOS')
+      ? ENTITY.sos
+      : event.type === 'INCIDENT_CREATE'
+        ? ENTITY.incident
+        : event.type === 'PATROL_SCAN'
+          ? ENTITY.patrolScan
+          : event.type.startsWith('KEY')
+            ? ENTITY.keyEntry
+            : ENTITY.visitorEntry;
+  if (!fn)
+    return {
+      status: 'REJECTED',
+      entityType: entityGuess,
+      entityId: null,
+      code: ERR.notImplemented,
+      message: `No handler for ${event.type}`,
+    };
+  const recorded = Date.parse(event.deviceRecordedAt);
+  if (!Number.isFinite(recorded) || now().getTime() - recorded > LIMITS.offlineMaxHours * 3_600_000)
+    return {
+      status: 'REJECTED',
+      entityType: entityGuess,
+      entityId: null,
+      code: ERR.offlineTooOld,
+      message: 'Offline event older than 72 hours',
+    };
+  // a savepoint per event: a REJECTED event leaves no partial rows and no after-commit side effects in module 27's transaction
+  const hooks = (t as unknown as { _afterCommitHooks: unknown[] })._afterCommitHooks;
+  const mark = hooks.length;
+  await sequelize.query('SAVEPOINT gate_event', { transaction: t });
+  const undo = async () => {
+    await sequelize.query('ROLLBACK TO SAVEPOINT gate_event', { transaction: t });
+    hooks.length = mark;
+  };
+  try {
+    const r = await fn(ctx, site, event, t);
+    if (isDeferred(r))
+      // the deferred counter (hit count, timeout, wrong code) must persist, so the savepoint is kept
+      return {
+        status: 'REJECTED',
+        entityType: entityGuess,
+        entityId: null,
+        code: r.error.code,
+        message: r.error.message,
+      };
+    await sequelize.query('RELEASE SAVEPOINT gate_event', { transaction: t });
+    return {
+      status: r.duplicate ? 'DUPLICATE' : r.conflict ? 'CONFLICT' : 'APPLIED',
+      entityType: r.entityType,
+      entityId: r.entityId,
+    };
+  } catch (err) {
+    await undo();
+    if (err instanceof AppError && err.status < 500)
+      return {
+        status: 'REJECTED',
+        entityType: entityGuess,
+        entityId: null,
+        code: err.code,
+        message: err.message,
+      };
+    throw err;
+  }
+}

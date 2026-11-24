@@ -18,6 +18,7 @@ import { registerBilling } from './modules/billing/billing.public';
 import { registerPayments } from './modules/payments/payments.public';
 import { registerCommunication } from './modules/communication/communication.public';
 import { registerHelpdesk } from './modules/helpdesk/helpdesk.public';
+import { registerGate } from './modules/gate/gate.public';
 import { registerApprovals } from './modules/approvals/approvals.public';
 import { assertCatalogueComplete } from './modules/subscriptions/subscriptions.seed';
 import { startWorkers, stopWorkers, usesRedis } from './lib/queue';
@@ -45,6 +46,7 @@ async function main(): Promise<void> {
   registerApprovals();
   registerHelpdesk(); // module 15: export provider, purge handler, queue, unit guard
   registerCommunication(); // module 16: the real notify() engine, export provider, purge handler, queue `communication`
+  registerGate(); // module 17: templates, export provider, purge handler, queue `gate`, module 05/08/09/13 hooks
   await assertCatalogueComplete(); // every catalogue key has a row in every plan version (module 04)
   if (!usesRedis()) await startWorkers();
 
