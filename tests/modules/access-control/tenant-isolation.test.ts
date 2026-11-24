@@ -579,6 +579,17 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /security/key-register/:id/return',
       'POST /security/key-register/:id/report-lost',
       'POST /gate/keys/:id/return',
+      // module 17 (17.4): another society's SOS id is 404 SOS_NOT_FOUND on the admin, gate and resident routes, another society's incident id
+      // 404 INCIDENT_NOT_FOUND (tests/modules/gate/gate.incidents.routes.test.ts "T17-32", tests/modules/gate/gate.sos.routes.test.ts)
+      'GET /security/sos/:id',
+      'POST /security/sos/:id/acknowledge',
+      'POST /security/sos/:id/resolve',
+      'POST /gate/sos/:id/acknowledge',
+      'POST /gate/sos/:id/responder-status',
+      'POST /gate/sos/:id/resolve',
+      'POST /me/sos/:id/cancel',
+      'GET /security/incidents/:id',
+      'PATCH /security/incidents/:id',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AuditLog, SecurityIncident, SosAlert, closeDb } from '../../../src/models';
-import { drainQueues } from '../../../src/lib/queue';
+import { AuditLog, EmergencyBroadcast, SecurityIncident, Society, SosAlert, closeDb } from '../../../src/models';
+import { invalidateSociety } from '../../../src/modules/access-control/access-control.public';
+import { lifecycleColumns, memberUser } from '../../helpers/access';
 import { events } from '../../helpers/auth';
 import { ceid, gateClient, gateMember, gateWorld, resetGate, type GateWorld } from '../../helpers/gate';
 
@@ -12,10 +13,8 @@ let resident2: C;
 let gate: C;
 let admin: C;
 
-afterAll(async () => {
-  await drainQueues();
-  await closeDb();
-});
+// the delayed `sos-escalate` jobs (60 s) are left to the worker teardown: draining them would outlast the hook timeout
+afterAll(closeDb);
 beforeAll(async () => {
   await resetGate();
   w = await gateWorld('STARTER');
@@ -122,5 +121,70 @@ describe('raise, duplicate, reads', () => {
     expect(ad.status).toBe(201);
     // permissions: a resident cannot use the admin routes, a guard cannot list admin SOS
     expect((await resident('get', '/security/sos')).status).toBe(403);
+  });
+});
+
+const setStatus = async (status: 'ACTIVE' | 'SUSPENDED' | 'CLOSED') => {
+  await Society.update(lifecycleColumns(status) as never, { where: { id: w.sid } });
+  await invalidateSociety(w.sid);
+};
+
+describe('FIRE handoff, responders, plan and society state', () => {
+  let fireId: number;
+  it('a FIRE SOS hands off to module 16 emergency.startFromSos after commit (one broadcast linked to the alert)', async () => {
+    const r = await resident('post', '/me/sos', { category: 'FIRE', note: 'Smoke in the kitchen' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    fireId = r.body.data.id;
+    const b = await EmergencyBroadcast.findAll({ where: { societyId: w.sid, sosAlertId: fireId } });
+    expect(b).toHaveLength(1);
+    expect(b[0]).toMatchObject({ type: 'FIRE', status: 'ACTIVE', startedBy: w.residentId });
+    // a second press is the same alert: no second broadcast
+    expect((await resident2('post', '/me/sos', { category: 'FIRE' })).body.data).toMatchObject({ id: fireId, duplicate: true });
+    expect(await EmergencyBroadcast.count({ where: { societyId: w.sid, sosAlertId: fireId } })).toBe(1);
+  });
+  it('admin startBroadcast hands off a non-FIRE SOS as an OTHER broadcast', async () => {
+    const r = await admin('post', '/security/sos', { category: 'SECURITY', locationNodeId: w.gate2, startBroadcast: true });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(await EmergencyBroadcast.findOne({ where: { sosAlertId: r.body.data.id } })).toMatchObject({ type: 'OTHER' });
+  });
+  it('responder status only by the acknowledging guard (403 for another guard), REACHED cannot go back (409)', async () => {
+    const other = await memberUser(w.society, 'guard', { name: 'Second Guard' });
+    const g2 = await gateClient(w, other.id!, 'GATE', { device: true });
+    expect((await gate('post', `/gate/sos/${fireId}/acknowledge`, {})).status).toBe(200);
+    const denied = await g2('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'ON_THE_WAY' });
+    expect(denied.status).toBe(403);
+    expect(denied.body.code).toBe('PERMISSION_DENIED');
+    expect((await gate('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'REACHED' })).status).toBe(200);
+    expect(
+      (await gate('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'ON_THE_WAY' })).body.code,
+    ).toBe('INVALID_STATE');
+    // the unit room gets the short 9.3 payload, without any mobile
+    const unitEvt = events.filter(e => e.room === `unit:${w.a101}` && e.event === 'sos.updated').pop()!;
+    expect(Object.keys(unitEvt.payload as object).sort()).toEqual(
+      ['acknowledgedByName', 'category', 'escalationLevel', 'responderStatus', 'sosId', 'status'].sort(),
+    );
+  });
+  it('SOS needs no plan feature (Starter) while incidents do (402 FEATURE_NOT_IN_PLAN)', async () => {
+    const r = await admin('get', '/security/incidents');
+    expect(r.status).toBe(402);
+    expect(r.body.code).toBe('FEATURE_NOT_IN_PLAN');
+  });
+  it('SUSPENDED: acknowledge, resolve and raise still work (T17-24, section 14); CLOSED: 423 SOCIETY_CLOSED (T17-25)', async () => {
+    await setStatus('SUSPENDED');
+    try {
+      const res = await gate('post', `/gate/sos/${fireId}/resolve`, { outcome: 'FALSE_ALARM', note: 'Burnt toast only' });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data.status).toBe('FALSE_ALARM');
+      const raised = await resident('post', '/me/sos', { category: 'ELDER' });
+      expect(raised.status, JSON.stringify(raised.body)).toBe(201);
+      expect((await admin('post', `/security/sos/${raised.body.data.id}/acknowledge`, {})).status).toBe(200);
+      await setStatus('CLOSED');
+      const closed = await resident('post', `/me/sos/${raised.body.data.id}/cancel`, {});
+      expect(closed.status).toBe(423);
+      expect(closed.body.code).toBe('SOCIETY_CLOSED');
+      expect((await gate('post', '/gate/sos', { category: 'OTHER', clientEventId: ceid() })).body.code).toBe('SOCIETY_CLOSED');
+    } finally {
+      await setStatus('ACTIVE');
+    }
   });
 });

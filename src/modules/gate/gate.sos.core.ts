@@ -263,7 +263,7 @@ export async function raiseSos(
   if (s.category === 'FIRE' || (opts.via === 'ADMIN' && input.startBroadcast))
     t.afterCommit(async () => {
       try {
-        await emergency.startFromSos(systemCtx('gate-sos'), {
+        await emergency.startFromSos(ctx, {
           sosAlertId: s.id,
           type: s.category === 'FIRE' ? 'FIRE' : 'OTHER',
           message: `SOS ${s.category} at ${place}`.slice(0, 500),

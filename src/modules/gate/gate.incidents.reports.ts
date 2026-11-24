@@ -1,21 +1,15 @@
 import { QueryTypes } from 'sequelize';
 import { sequelize } from '../../models';
 import { ValidationError } from '../../utils/errors';
-import { APPROVED_VIA, type DecisionSource } from './gate.constants';
-import { maskMobile } from './gate.crypto';
-import { addDaysToDate } from './gate.rules';
+import { ReadTimeoutError } from './gate.admin.reports';
 
 /**
- * Module 24 report readers of 8.15 (`gateReports.visitorLog`, `gateReports.incidents`, `gateStats.daily`; part 17.4). Read-only, scoped by the
+ * Module 24 incidents reader of 8.15 (`gateReports.incidents`, part 17.4; the visitor log and daily stats are part 17.3). Read-only, scoped by the
  * caller's `societyId`, no audit. `deadlineMs` aborts the query (`MAX_EXECUTION_TIME` hint and a timer; an already expired deadline throws at once)
  * with `ReadTimeoutError`; `replica` is accepted (there is no replica yet). Dates are society time (IST).
  */
-export class ReadTimeoutError extends Error {
-  constructor(public readonly deadlineMs: number) {
-    super(`Report read exceeded ${deadlineMs} ms`);
-    this.name = 'ReadTimeoutError';
-  }
-}
+// one error class for every 8.15 reader, so module 24 can catch it with a single `instanceof` (defined with the 17.3 readers)
+export { ReadTimeoutError };
 export type ReadOpts = { deadlineMs: number; replica?: boolean };
 export type ListQ = {
   page: number;
@@ -70,86 +64,6 @@ function checkQ(q: ListQ, sorts: Record<string, string>): { order: string; dir: 
   return { order: sorts[q.sortBy]!, dir: q.sortDir.toUpperCase() };
 }
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null);
-
-// ------------------------------------------------------------------ visitor log
-export async function visitorLogReport(
-  societyId: number,
-  q: ListQ & { visitorType?: string; status?: string; unitId?: number },
-  opts: ReadOpts,
-) {
-  const { order, dir } = checkQ(q, {
-    date: 'e.createdAt',
-    visitorName: 'v.name',
-    unitLabel: 'u.label',
-    status: 'e.status',
-  });
-  const where = ['e.societyId = ?'];
-  const args: unknown[] = [societyId];
-  if (q.from) {
-    where.push(`DATE(e.createdAt + ${IST}) >= ?`);
-    args.push(q.from);
-  }
-  if (q.to) {
-    where.push(`DATE(e.createdAt + ${IST}) <= ?`);
-    args.push(q.to);
-  }
-  if (q.visitorType) {
-    where.push('e.visitorType = ?');
-    args.push(q.visitorType);
-  }
-  if (q.status) {
-    where.push('e.status = ?');
-    args.push(q.status);
-  }
-  if (q.unitId) {
-    where.push('e.unitId = ?');
-    args.push(q.unitId);
-  }
-  if (q.buildingIds) {
-    if (!q.buildingIds.length) return { rows: [], total: 0, totals: { byType: {} } };
-    where.push(`u.buildingId IN (${q.buildingIds.map(() => '?').join(',')})`);
-    args.push(...q.buildingIds);
-  }
-  const from = `FROM visitor_entries e JOIN visitors v ON v.id = e.visitorId LEFT JOIN units u ON u.id = e.unitId
-    LEFT JOIN location_nodes g ON g.id = e.entryGateNodeId WHERE ${where.join(' AND ')}`;
-  const rows = await select<Record<string, unknown>>(
-    `SELECT e.id, e.createdAt, v.name, v.mobile, v.anonymisedAt, e.visitorType, u.label AS unitLabel, g.name AS gate,
-      e.checkedInAt, e.checkedOutAt, e.status, e.decisionSource, e.guestCount, e.vehicleNumber
-     ${from} ORDER BY ${order} ${dir}, e.id ${dir} LIMIT ? OFFSET ?`,
-    [...args, q.limit, (q.page - 1) * q.limit],
-    opts,
-  );
-  const byType = await select<{ visitorType: string; n: number }>(
-    `SELECT e.visitorType, COUNT(*) AS n ${from} GROUP BY e.visitorType`,
-    args,
-    opts,
-  );
-  const unmasked = q.piiClass === 'unmasked';
-  return {
-    rows: rows.map(r => {
-      const anon = !!r.anonymisedAt;
-      const mobile = anon || !r.mobile ? null : unmasked ? String(r.mobile) : maskMobile(String(r.mobile));
-      const created = new Date(r.createdAt as string);
-      return {
-        entryId: Number(r.id),
-        date: new Date(created.getTime() + 330 * 60_000).toISOString().slice(0, 10),
-        visitorName: anon ? 'Anonymised visitor' : String(r.name),
-        mobile,
-        visitorType: String(r.visitorType),
-        unitLabel: (r.unitLabel as string | null) ?? null,
-        gate: (r.gate as string | null) ?? null,
-        checkedInAt: iso(r.checkedInAt as string | null),
-        checkedOutAt: iso(r.checkedOutAt as string | null),
-        status: String(r.status),
-        approvedVia: r.decisionSource ? (APPROVED_VIA[r.decisionSource as DecisionSource] ?? null) : null,
-        guestCount: Number(r.guestCount),
-        vehicleNumber: (r.vehicleNumber as string | null) ?? null,
-      };
-    }),
-    total: byType.reduce((a, b) => a + Number(b.n), 0),
-    totals: { byType: Object.fromEntries(byType.map(b => [b.visitorType, Number(b.n)])) },
-  };
-}
 
 // ------------------------------------------------------------------ incidents
 export async function incidentsReport(
@@ -214,77 +128,4 @@ export async function incidentsReport(
     total: bySeverity.reduce((a, b) => a + Number(b.n), 0),
     totals: { bySeverity: Object.fromEntries(bySeverity.map(b => [b.severity, Number(b.n)])) },
   };
-}
-
-// ------------------------------------------------------------------ daily stats
-export interface GateDailyStat {
-  date: string;
-  entries: number;
-  byType: Record<string, number>;
-  deliveries: number;
-  sos: number;
-  incidents: number;
-  patrolScanPct: number | null;
-}
-/** One row per society date from `from` to `to` (inclusive, at most 366 days). */
-export async function dailyStats(societyId: number, from: string, to: string): Promise<GateDailyStat[]> {
-  if (!YMD.test(from) || !YMD.test(to) || from > to || addDaysToDate(from, 366) < to)
-    throw new ValidationError([{ field: 'from', message: 'YYYY-MM-DD, from ≤ to, at most 366 days' }]);
-  const opts: ReadOpts = { deadlineMs: 30_000 };
-  const day = (col: string) => `DATE_FORMAT(${col} + ${IST}, '%Y-%m-%d')`;
-  const range = (col: string) => `${day(col)} BETWEEN ? AND ?`;
-  const args = [societyId, from, to];
-  const entries = await select<{ d: string; t: string; n: number }>(
-    `SELECT ${day('createdAt')} AS d, visitorType AS t, COUNT(*) AS n FROM visitor_entries
-     WHERE societyId = ? AND ${range('createdAt')} GROUP BY d, t`,
-    args,
-    opts,
-  );
-  const counts = async (table: string, col: string) =>
-    new Map(
-      (
-        await select<{ d: string; n: number }>(
-          `SELECT ${day(col)} AS d, COUNT(*) AS n FROM ${table} WHERE societyId = ? AND ${range(col)} GROUP BY d`,
-          args,
-          opts,
-        )
-      ).map(r => [String(r.d).slice(0, 10), Number(r.n)]),
-    );
-  const deliveries = await counts('deliveries', 'receivedAt');
-  const sos = await counts('sos_alerts', 'createdAt');
-  const incidents = await counts('security_incidents', 'occurredAt');
-  const patrol = new Map(
-    (
-      await select<{ d: string; v: number; e: number }>(
-        `SELECT ${day('scheduledStart')} AS d, SUM(validScanCount) AS v, SUM(expectedCount) AS e FROM patrol_rounds
-         WHERE societyId = ? AND ${range('scheduledStart')} GROUP BY d`,
-        args,
-        opts,
-      )
-    ).map(r => [
-      String(r.d).slice(0, 10),
-      Number(r.e) > 0 ? Math.round((Number(r.v) / Number(r.e)) * 1000) / 10 : null,
-    ]),
-  );
-  const byDay = new Map<string, Record<string, number>>();
-  for (const e of entries) {
-    const d = String(e.d).slice(0, 10);
-    const m = byDay.get(d) ?? {};
-    m[e.t] = Number(e.n);
-    byDay.set(d, m);
-  }
-  const out: GateDailyStat[] = [];
-  for (let d = from; d <= to; d = addDaysToDate(d, 1)) {
-    const byType = byDay.get(d) ?? {};
-    out.push({
-      date: d,
-      entries: Object.values(byType).reduce((a, b) => a + b, 0),
-      byType,
-      deliveries: deliveries.get(d) ?? 0,
-      sos: sos.get(d) ?? 0,
-      incidents: incidents.get(d) ?? 0,
-      patrolScanPct: patrol.get(d) ?? null,
-    });
-  }
-  return out;
 }

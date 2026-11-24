@@ -13,7 +13,7 @@ import { sosSchemas as s } from './gate.sos.validation';
 
 /**
  * Part 17.4 SOS routes (8.8). BR-17-38: never `requireFeature`; every write carries `routeMeta({ suspended: 'allow' })` (CLOSED is refused by the
- * module 05 state guard). Order: routeMeta, society, [gateDevice], permission, validate. Raise answers `201`, or `200` with `duplicate: true`
+ * module 05 state guard). Order: routeMeta, society, permission, [gateDevice], validate (no key → 403, no device → 401, as every part). Raise answers `201`, or `200` with `duplicate: true`
  * (BR-17-40).
  */
 export const gateSosRoutes = Router();
@@ -67,24 +67,24 @@ r.post(
   '/gate/sos',
   open(),
   society(),
-  device(),
   can(PERM.gateSos),
+  device(),
   validate({ body: s.gateRaise }),
   h(async (req, res) => raised(res, await svc.raise(req.ctx, 'GATE', siteOf(res), v(req).body))),
 );
 r.get(
   '/gate/sos/active',
   society(),
-  device(),
   can(PERM.gateSos),
+  device(),
   h(async (req, res) => ok(res, await svc.activeForGate(societyIdOf(req.ctx)))),
 );
 r.post(
   '/gate/sos/:id/acknowledge',
   open(),
   society(),
-  device(),
   can(PERM.gateSos),
+  device(),
   validate({ params: s.idParam, body: s.acknowledge }),
   h(async (req, res) => ok(res, await svc.acknowledge(req.ctx, v(req).params.id), 'Acknowledged')),
 );
@@ -92,8 +92,8 @@ r.post(
   '/gate/sos/:id/responder-status',
   open(),
   society(),
-  device(),
   can(PERM.gateSos),
+  device(),
   validate({ params: s.idParam, body: s.responder }),
   h(async (req, res) =>
     ok(res, await svc.responder(req.ctx, v(req).params.id, v(req).body.responderStatus), 'Status updated'),
@@ -103,8 +103,8 @@ r.post(
   '/gate/sos/:id/resolve',
   open(),
   society(),
-  device(),
   can(PERM.gateSos),
+  device(),
   validate({ params: s.idParam, body: s.resolve }),
   h(async (req, res) => ok(res, await svc.resolve(req.ctx, v(req).params.id, v(req).body), 'SOS closed')),
 );
