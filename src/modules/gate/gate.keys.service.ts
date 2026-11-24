@@ -230,7 +230,7 @@ export async function returnKey(
           sequelize.where(
             sequelize.fn(
               'JSON_UNQUOTE',
-              sequelize.fn('JSON_EXTRACT', sequelize.col('after'), '$.clientEventId'),
+              sequelize.fn('JSON_EXTRACT', sequelize.col('after'), sequelize.literal("'$.clientEventId'")),
             ),
             input.clientEventId,
           ),
