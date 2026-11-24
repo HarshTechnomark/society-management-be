@@ -1,5 +1,5 @@
 import { Op, type Model, type ModelStatic, type Transaction } from 'sequelize';
-import { LocationNode, Unit, User, sequelize } from '../../models';
+import { AuditLog, LocationNode, Unit, User, sequelize } from '../../models';
 import { logger } from '../../lib/logger';
 import { emitToRoom } from '../../lib/realtime';
 import { AppError, NotFoundError, UnprocessableError } from '../../utils/errors';
@@ -275,6 +275,38 @@ export async function replayOf<M extends Model>(
       );
   }
   return row;
+}
+
+/**
+ * BR-17-57 for gate ACTIONS (decision, check-in, exit, cancel, collect, return, SOS ack / resolve, key return): the action has no row of its own, so
+ * its `clientEventId` lives in the audit row (`after.clientEventId`) written in the same transaction. Returns the entity id of the earlier action of
+ * this `auditAction` with the same `clientEventId`, or null.
+ */
+export async function actionReplayOf(
+  societyId: number,
+  auditAction: string,
+  clientEventId: string | null | undefined,
+  t?: Transaction,
+): Promise<number | null> {
+  if (!clientEventId) return null;
+  const row = await AuditLog.findOne({
+    where: {
+      societyId,
+      action: auditAction,
+      [Op.and]: [
+        sequelize.where(
+          sequelize.fn(
+            'JSON_UNQUOTE',
+            sequelize.fn('JSON_EXTRACT', sequelize.col('after'), sequelize.literal("'$.clientEventId'")),
+          ),
+          clientEventId,
+        ),
+      ],
+    } as never,
+    attributes: ['entityId'],
+    transaction: t,
+  });
+  return row ? Number((row as unknown as { entityId: string | number }).entityId) : null;
 }
 
 // ------------------------------------------------------------------ commit-then-fail (BR-17-16, BR-17-19, BR-17-35)

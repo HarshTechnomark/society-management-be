@@ -291,7 +291,12 @@ async function raiseResult(s: SosAlert, t?: Transaction): Promise<SosRaiseResult
 }
 
 /** 8.8.2 acknowledge (BR-17-43): RAISED → ACKNOWLEDGED, first wins (`409 SOS_ALREADY_ACKNOWLEDGED` with the responder's name). Stops escalation. */
-export async function acknowledgeSos(ctx: Ctx, sosId: number, t: Transaction): Promise<SosAlert> {
+export async function acknowledgeSos(
+  ctx: Ctx,
+  sosId: number,
+  t: Transaction,
+  meta: { clientEventId?: string | null } = {},
+): Promise<SosAlert> {
   const societyId = societyIdOf(ctx);
   const s = await lockSos(societyId, sosId, t);
   try {
@@ -319,7 +324,7 @@ export async function acknowledgeSos(ctx: Ctx, sosId: number, t: Transaction): P
       entityType: ENTITY.sos,
       entityId: s.id,
       before: { status: 'RAISED' },
-      after: { status: 'ACKNOWLEDGED' },
+      after: { status: 'ACKNOWLEDGED', clientEventId: meta.clientEventId ?? null },
       societyId,
     },
     t,
@@ -376,7 +381,7 @@ export async function setResponderStatus(
 export async function resolveSos(
   ctx: Ctx,
   sosId: number,
-  input: { outcome: SosOutcome; note: string; createIncident?: boolean },
+  input: { outcome: SosOutcome; note: string; createIncident?: boolean; clientEventId?: string | null },
   t: Transaction,
 ): Promise<SosAlert> {
   const societyId = societyIdOf(ctx);
@@ -433,7 +438,7 @@ export async function resolveSos(
       entityType: ENTITY.sos,
       entityId: s.id,
       before: { status: from },
-      after: { status: s.status, incidentId: s.incidentId },
+      after: { status: s.status, incidentId: s.incidentId, clientEventId: input.clientEventId ?? null },
       societyId,
     },
     t,

@@ -107,11 +107,12 @@ describe('8.12.3 offline events (17.2 handlers)', () => {
 });
 
 describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
-  it('wrong code offline: REJECTED DELIVERY_CODE_INVALID and the attempt counter persists; collect APPLIED, replay APPLIED (same row); missing target 404', async () => {
+  it('wrong code offline: REJECTED DELIVERY_CODE_INVALID and the attempt counter persists; collect APPLIED, replay DUPLICATE (same row); missing target 404', async () => {
+    const receivedOn = ago(30);
     const rec = await apply({
       clientEventId: ceid(),
       type: 'DELIVERY_RECEIVE',
-      deviceRecordedAt: ago(30),
+      deviceRecordedAt: receivedOn,
       payload: { unitId: w.a101, courierName: 'Amazon', packageCount: 2 },
     });
     expect(rec).toMatchObject({ status: 'APPLIED', entityType: 'delivery' });
@@ -131,19 +132,26 @@ describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
     });
     expect(wrong).toMatchObject({ status: 'REJECTED', code: 'DELIVERY_CODE_INVALID' });
     expect((await Delivery.findByPk(rec.entityId!))!.codeAttempts).toBe(1);
+    const collectedOn = ago(10);
     const collect = {
       clientEventId: ceid(),
       type: 'DELIVERY_COLLECT',
-      deviceRecordedAt: ago(10),
+      deviceRecordedAt: collectedOn,
       targetId: rec.entityId,
       payload: { method: 'CODE', code, collectedByName: 'Riya Shah' },
     };
     expect(await apply(collect)).toMatchObject({ status: 'APPLIED', entityId: rec.entityId });
     const done = (await Delivery.findByPk(rec.entityId!))!;
     expect(done.status).toBe('COLLECTED');
-    // the foundation core stamps `receivedAt` with the sync time and never lets `collectedAt` precede it (see the 17.2 report)
-    expect(done.collectedAt!.getTime()).toBeGreaterThanOrEqual(done.receivedAt.getTime());
-    expect(await apply(collect)).toMatchObject({ status: 'APPLIED', entityId: rec.entityId });
+    // BR-17-58: both times are the device times (within the allowed skew), not the sync time
+    expect(done.receivedAt.toISOString()).toBe(new Date(receivedOn).toISOString());
+    expect(done.collectedAt!.toISOString()).toBe(new Date(collectedOn).toISOString());
+    // BR-17-57: a replay of the same action is DUPLICATE; the same clientEventId on another parcel is CLIENT_EVENT_CONFLICT
+    expect(await apply(collect)).toMatchObject({ status: 'DUPLICATE', entityId: rec.entityId });
+    expect(await apply({ ...collect, targetId: rec.entityId! + 100_000 })).toMatchObject({
+      status: 'REJECTED',
+      code: 'CLIENT_EVENT_CONFLICT',
+    });
     expect(await apply({ ...collect, clientEventId: ceid(), targetId: undefined })).toMatchObject({
       status: 'REJECTED',
       code: 'DELIVERY_NOT_FOUND',
@@ -156,6 +164,96 @@ describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
         payload: { unitId: w2.a101, courierName: 'Amazon' },
       }),
     ).toMatchObject({ status: 'REJECTED', code: 'UNIT_NOT_FOUND' });
+  });
+});
+
+describe('BR-17-57 / BR-17-58: offline action replays and device time', () => {
+  it('receive and return keep the device times; a device clock 20 minutes fast falls back to the receive time; RETURN replay is DUPLICATE', async () => {
+    const fast = new Date(now().getTime() + 20 * 60_000).toISOString();
+    const rec = await apply({
+      clientEventId: ceid(),
+      type: 'DELIVERY_RECEIVE',
+      deviceRecordedAt: fast,
+      payload: { unitId: w.a101, courierName: 'Skewed' },
+    });
+    expect(rec.status).toBe('APPLIED');
+    const r1 = (await Delivery.findByPk(rec.entityId!))!;
+    expect(r1.receivedAt.getTime()).toBeLessThanOrEqual(now().getTime() + 1000);
+    const back = ago(3);
+    const ret = {
+      clientEventId: ceid(),
+      type: 'DELIVERY_RETURN',
+      deviceRecordedAt: back,
+      targetId: rec.entityId,
+      payload: { reason: 'Nobody home' },
+    };
+    expect(await apply(ret)).toMatchObject({ status: 'APPLIED' });
+    // the return cannot precede the (server-time) receive
+    const r2 = (await Delivery.findByPk(rec.entityId!))!;
+    expect(r2.returnedAt!.getTime()).toBe(Math.max(r2.receivedAt.getTime(), new Date(back).getTime()));
+    expect(await apply(ret)).toMatchObject({ status: 'DUPLICATE', entityId: rec.entityId });
+  });
+
+  it('walk-in keeps the device check-in time; an exit replay is DUPLICATE; an exit with a skewed clock keeps the receive time and flags CLOCK_SKEW', async () => {
+    const create = {
+      clientEventId: ceid(),
+      type: 'VISITOR_ENTRY_CREATE',
+      deviceRecordedAt: ago(30),
+      payload: {
+        visitorType: 'GUEST',
+        name: 'Replay Guest',
+        mobile: '9812377777',
+        unitIds: [w.a201],
+        admitMode: 'PHONE_APPROVED',
+        decidedByName: 'Owner',
+      },
+    };
+    const a = await apply(create);
+    expect(a.status).toBe('APPLIED');
+    const inAt = (await VisitorEntry.findByPk(a.entityId!))!.checkedInAt!;
+    expect(inAt.toISOString()).toBe(new Date(create.deviceRecordedAt).toISOString());
+    const exit = {
+      clientEventId: ceid(),
+      type: 'VISITOR_ENTRY_EXIT',
+      deviceRecordedAt: new Date(now().getTime() + 20 * 60_000).toISOString(),
+      targetClientEventId: create.clientEventId,
+      payload: {},
+    };
+    expect(await apply(exit)).toMatchObject({ status: 'APPLIED', entityId: a.entityId });
+    const row = (await VisitorEntry.findByPk(a.entityId!))!;
+    expect(row.syncConflict).toBe('CLOCK_SKEW');
+    expect(row.checkedOutAt!.getTime()).toBeLessThanOrEqual(now().getTime() + 1000);
+    expect(await apply(exit)).toMatchObject({ status: 'DUPLICATE', entityId: a.entityId });
+  });
+});
+
+describe('BR-17-57: SOS action replays', () => {
+  it('SOS_ACK and SOS_RESOLVE replays are DUPLICATE (not 409 SOS_ALREADY_ACKNOWLEDGED / INVALID_STATE)', async () => {
+    const raised = await apply({
+      clientEventId: ceid(),
+      type: 'SOS_RAISE',
+      deviceRecordedAt: ago(2),
+      payload: { category: 'MEDICAL', unitId: w.a201 },
+    });
+    expect(raised).toMatchObject({ status: 'APPLIED', entityType: 'sos_alert' });
+    const ack = {
+      clientEventId: ceid(),
+      type: 'SOS_ACK',
+      deviceRecordedAt: ago(1),
+      targetId: raised.entityId,
+      payload: {},
+    };
+    expect(await apply(ack)).toMatchObject({ status: 'APPLIED', entityId: raised.entityId });
+    expect(await apply(ack)).toMatchObject({ status: 'DUPLICATE', entityId: raised.entityId });
+    const resolve = {
+      clientEventId: ceid(),
+      type: 'SOS_RESOLVE',
+      deviceRecordedAt: ago(1),
+      targetId: raised.entityId,
+      payload: { outcome: 'RESOLVED', note: 'Ambulance came' },
+    };
+    expect(await apply(resolve)).toMatchObject({ status: 'APPLIED' });
+    expect(await apply(resolve)).toMatchObject({ status: 'DUPLICATE', entityId: raised.entityId });
   });
 });
 

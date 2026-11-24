@@ -147,10 +147,20 @@ export async function responder(ctx: Ctx, id: number, status: 'ON_THE_WAY' | 'RE
 export async function resolve(
   ctx: Ctx,
   id: number,
-  body: { outcome: SosOutcome; note: string; createIncident?: boolean },
+  body: { outcome: SosOutcome; note: string; createIncident?: boolean; clientEventId?: string },
 ) {
   const s = await sequelize.transaction(t =>
-    resolveSos(ctx, id, { outcome: body.outcome, note: body.note, createIncident: body.createIncident }, t),
+    resolveSos(
+      ctx,
+      id,
+      {
+        outcome: body.outcome,
+        note: body.note,
+        createIncident: body.createIncident,
+        clientEventId: body.clientEventId ?? null,
+      },
+      t,
+    ),
   );
   return sosDtoOf(s);
 }

@@ -85,6 +85,20 @@ The module 17 admin screens were built from the spec; these shapes are fixed:
 - Access cards: `zones[{ id, name }]`; key register rows: `overdue` boolean (17.4). Deliveries: `ageHours` (`deliveryDto` has it).
 - Guard list in the admin UI: `GET /members?scope=gate&status=ACTIVE` (module 03). Checked: `membersQuery` already accepts `scope=gate`, nothing to add.
 
+Deviations from the spec (known, accepted):
+
+- `POST /security/access-cards` (8.14.1): `paymentOrderId` is always `null` in the `201` response. Module 13 `deposits.request` creates the
+  deposit and its invoice in our transaction, but the module 12 payment order only after that transaction commits (it cannot see the
+  uncommitted invoice; see `accounts.public.ts`). The admin shares the Pay link from the deposit (`depositId`); the resident pays from the Pay
+  list.
+- Offline device time (BR-17-58, 8.2): every gate write that takes `deviceRecordedAt` stamps its time with the device time when it is within
+  5 minutes of the receive time (in the past up to 72 hours), else with the receive time. Visitor entries also get `syncConflict = CLOCK_SKEW`;
+  deliveries, keys and patrol scans have no `syncConflict` column (patrol uses `invalidReason = CLOCK_SKEW`). SOS raise, acknowledge and resolve
+  always use the server time (`sos_alerts` has no device-time column; an SOS is acted on live).
+- Offline action replays (BR-17-57): decision, check-in, exit, cancel, collect, return, SOS acknowledge / resolve and key return have no row of
+  their own, so `gateEvents.apply` finds a replay through the audit row (`after.clientEventId`) and answers `DUPLICATE` (`REJECTED
+  CLIENT_EVENT_CONFLICT` when the same `clientEventId` names another target).
+
 ## Rules for every part
 
 - Files only with your prefix (below). Foundation files are `gate.{constants,types,crypto,state,rules,shared,ports,dto,middleware,notify.templates,visitors.core,passes.core,blacklist.core,deliveries.core,sos.core,incidents.core,guards.core,events,seed,exports,purge,jobs,public}.ts`.

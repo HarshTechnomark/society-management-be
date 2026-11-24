@@ -623,6 +623,7 @@ export async function recordGuardDecision(
   }
   e.decidedByUserId = userId(ctx);
   e.decidedAt = dtm.at;
+  if (dtm.clockSkew && !e.syncConflict) e.syncConflict = 'CLOCK_SKEW';
   if (input.decisionNote) e.decisionNote = input.decisionNote.slice(0, 300);
   await saveAndAudit(
     ctx,
@@ -744,6 +745,7 @@ export async function checkInEntry(
   e.status = to;
   e.checkedInAt = dtm.at;
   e.checkedInBy = userId(ctx);
+  if (dtm.clockSkew && !e.syncConflict) e.syncConflict = 'CLOCK_SKEW';
   await countVisit(e.visitorId, dtm.at, t);
   const visitor = await visitorOf(e, t);
   const label = await unitLabelOf(e, t);

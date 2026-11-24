@@ -96,7 +96,7 @@ export async function receiveDelivery(
       photoFileId: input.photoFileId ?? null,
       collectCodeHash: '0'.repeat(64),
       collectCodeEnc: encryptCode(code),
-      receivedAt: at,
+      receivedAt: dtm.at,
       receivedGateNodeId: gate,
       receivedByUserId: ctx.user!.id,
       guardDeviceId: site.deviceId,
@@ -264,7 +264,8 @@ export async function returnDelivery(
   const societyId = societyIdOf(ctx);
   const d = await lockDelivery(societyId, id, t, input.version);
   d.status = deliveryMachine.assert(d.status, 'RETURN');
-  d.returnedAt = now();
+  const dtm = deviceTime(input.deviceRecordedAt ? new Date(input.deviceRecordedAt) : null, now());
+  d.returnedAt = dtm.at < d.receivedAt ? d.receivedAt : dtm.at;
   d.returnReason = input.reason.slice(0, 300);
   d.version += 1;
   d.updatedBy = ctx.user?.id ?? null;
@@ -276,7 +277,7 @@ export async function returnDelivery(
       entityType: ENTITY.delivery,
       entityId: d.id,
       before: { status: 'AT_GATE' },
-      after: { status: 'RETURNED' },
+      after: { status: 'RETURNED', clientEventId: input.clientEventId ?? null },
       reason: input.reason,
       societyId,
     },

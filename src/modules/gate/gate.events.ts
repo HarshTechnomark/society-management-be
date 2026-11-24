@@ -3,13 +3,13 @@ import { VisitorEntry, sequelize } from '../../models';
 import { now } from '../../lib/clock';
 import { AppError } from '../../utils/errors';
 import type { Ctx } from '../../types/context';
-import { ENTITY, ERR, LIMITS, type GateEventType } from './gate.constants';
+import { AUDIT, ENTITY, ERR, LIMITS, type GateEventType } from './gate.constants';
 import { collectDelivery, receiveDelivery, returnDelivery } from './gate.deliveries.core';
 import { createIncident } from './gate.incidents.core';
 import { keyIssueHandler, keyReturnHandler } from './gate.keys.service';
 import { admitPass } from './gate.passes.core';
 import { patrolScanEvent } from './gate.patrol.service';
-import { isDeferred, notFound } from './gate.shared';
+import { actionReplayOf, isDeferred, notFound } from './gate.shared';
 import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
 import { gateVisitorEventHandlers as gv } from './gate.gatevisitors.events';
@@ -126,7 +126,7 @@ export function registerFoundationEventHandlers(): void {
   });
   registerGateEventHandler('SOS_ACK', async (ctx, _site, e, t) => {
     if (!e.targetId) throw notFound(ERR.sosNotFound, 'SOS');
-    const r = await acknowledgeSos(ctx, e.targetId, t);
+    const r = await acknowledgeSos(ctx, e.targetId, t, { clientEventId: e.clientEventId });
     return { entityType: ENTITY.sos, entityId: r.id };
   });
   registerGateEventHandler('SOS_RESOLVE', async (ctx, _site, e, t) => {
@@ -147,6 +147,54 @@ export function registerFoundationEventHandlers(): void {
   registerGateEventHandler('PATROL_SCAN', patrolScanEvent); // 17.1
   registerGateEventHandler('KEY_ISSUE', keyIssueHandler); // part 17.4
   registerGateEventHandler('KEY_RETURN', keyReturnHandler); // part 17.4
+}
+
+/**
+ * BR-17-57 for actions: the audit action that stores the event's `clientEventId`. Create events (walk-in, admit, receive, incident, SOS raise, key
+ * issue, patrol scan) find their replay through their own row (`replayOf`) and are not listed.
+ */
+const ACTION_AUDIT: Partial<Record<GateEventType, string>> = {
+  VISITOR_ENTRY_DECISION: AUDIT.entryDecided,
+  VISITOR_ENTRY_CHECK_IN: AUDIT.entryCheckedIn,
+  VISITOR_ENTRY_EXIT: AUDIT.entryExited,
+  VISITOR_ENTRY_CANCEL: AUDIT.entryCancelled,
+  DELIVERY_COLLECT: AUDIT.deliveryCollected,
+  DELIVERY_RETURN: AUDIT.deliveryReturned,
+  SOS_ACK: AUDIT.sosAcknowledged,
+  SOS_RESOLVE: AUDIT.sosResolved,
+  KEY_RETURN: AUDIT.keyReturned,
+};
+
+/** A replayed action: `DUPLICATE` for the same target, `REJECTED CLIENT_EVENT_CONFLICT` when the same `clientEventId` names another target. */
+async function actionReplay(
+  ctx: Ctx,
+  event: GateEvent,
+  entityType: string,
+  t: Transaction,
+): Promise<GateEventResult | null> {
+  const action = ACTION_AUDIT[event.type];
+  if (!action) return null;
+  const prior = await actionReplayOf(ctx.society!.id, action, event.clientEventId, t);
+  if (prior === null) return null;
+  let target = event.targetId ?? null;
+  if (!target && event.targetClientEventId && entityType === ENTITY.visitorEntry)
+    target =
+      (
+        await VisitorEntry.findOne({
+          where: { societyId: ctx.society!.id, clientEventId: event.targetClientEventId },
+          attributes: ['id'],
+          transaction: t,
+        })
+      )?.id ?? null;
+  if (target !== null && target !== prior)
+    return {
+      status: 'REJECTED',
+      entityType,
+      entityId: null,
+      code: ERR.clientEventConflict,
+      message: 'This offline event was already applied with different data',
+    };
+  return { status: 'DUPLICATE', entityType, entityId: prior };
 }
 
 /**
@@ -188,6 +236,8 @@ export async function applyGateEvent(
       code: ERR.offlineTooOld,
       message: 'Offline event older than 72 hours',
     };
+  const replay = await actionReplay(ctx, event, entityGuess, t);
+  if (replay) return replay;
   // a savepoint per event: a REJECTED event leaves no partial rows and no after-commit side effects in module 27's transaction
   const hooks = (t as unknown as { _afterCommitHooks: unknown[] })._afterCommitHooks;
   const mark = hooks.length;
