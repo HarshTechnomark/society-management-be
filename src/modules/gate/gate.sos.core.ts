@@ -21,12 +21,15 @@ import {
   roomAdmin,
   roomGate,
   roomUnit,
+  SOS_CATEGORY_LABEL,
+  SOS_STATUS_LABEL,
   type SosOutcome,
+  type SosStatus,
 } from './gate.constants';
 import { sosDto } from './gate.dto';
 import { onDutyUserIds } from './gate.guards.core';
 import { createIncident } from './gate.incidents.core';
-import { sosEscalation, sosUnitFor } from './gate.rules';
+import { istDateTimeText, sosEscalation, sosUnitFor } from './gate.rules';
 import {
   activeUnit,
   assertLocationNode,
@@ -227,7 +230,7 @@ export async function raiseSos(
   };
   const data = {
     sosId: s.id,
-    category: s.category,
+    category: SOS_CATEGORY_LABEL[s.category],
     place,
     raisedByName: ctx.user?.name ?? null,
     note: s.note,
@@ -266,7 +269,7 @@ export async function raiseSos(
         await emergency.startFromSos(ctx, {
           sosAlertId: s.id,
           type: s.category === 'FIRE' ? 'FIRE' : 'OTHER',
-          message: `SOS ${s.category} at ${place}`.slice(0, 500),
+          message: `SOS ${SOS_CATEGORY_LABEL[s.category]} at ${place}`.slice(0, 500),
         });
       } catch (err) {
         logger.error({ err, sosId: s.id }, 'emergency.startFromSos failed');
@@ -335,7 +338,12 @@ export async function acknowledgeSos(
     t,
     NOTIFY.sosAcknowledged,
     [s.raisedByUserId, ...(s.unitId ? [{ unitId: s.unitId }] : [])],
-    { sosId: s.id, category: s.category, place, acknowledgedByName: ctx.user?.name ?? 'A guard' },
+    {
+      sosId: s.id,
+      category: SOS_CATEGORY_LABEL[s.category],
+      place,
+      acknowledgedByName: ctx.user?.name ?? 'A guard',
+    },
     { societyId, urgent: true },
   );
   return s;
@@ -407,7 +415,7 @@ export async function resolveSos(
     const { incident } = await createIncident(
       ctx,
       {
-        title: `SOS ${s.category} at ${place}`.slice(0, 150),
+        title: `SOS ${SOS_CATEGORY_LABEL[s.category]} at ${place}`.slice(0, 150),
         category:
           s.category === 'FIRE'
             ? 'FIRE'
@@ -417,7 +425,9 @@ export async function resolveSos(
                 ? 'SUSPICIOUS_ACTIVITY'
                 : 'OTHER',
         severity: 'HIGH',
-        description: `SOS raised ${s.createdAt.toISOString()}. ${input.note}`.padEnd(10, '.').slice(0, 4000),
+        description: `SOS raised ${istDateTimeText(s.createdAt)}. ${input.note}`
+          .padEnd(10, '.')
+          .slice(0, 4000),
         occurredAt: s.createdAt,
         locationNodeId: s.locationNodeId,
         locationText: s.locationNodeId ? null : place,
@@ -450,9 +460,9 @@ export async function resolveSos(
     [s.raisedByUserId, { permission: PERM.incidentsView }],
     {
       sosId: s.id,
-      category: s.category,
+      category: SOS_CATEGORY_LABEL[s.category],
       place: await placeOf(s, t),
-      outcome: s.status,
+      outcome: SOS_STATUS_LABEL[s.status as SosStatus],
       note: s.resolutionNote,
     },
     { societyId },
@@ -527,7 +537,12 @@ export async function escalateSos(ctx: Ctx, sosId: number, t: Transaction): Prom
     t,
     NOTIFY.sosEscalated,
     [{ roleKey: 'security_supervisor' }, ...committee, ...guards],
-    { sosId: s.id, category: s.category, place: await placeOf(s, t), escalationLevel: s.escalationLevel },
+    {
+      sosId: s.id,
+      category: SOS_CATEGORY_LABEL[s.category],
+      place: await placeOf(s, t),
+      escalationLevel: s.escalationLevel,
+    },
     { societyId, urgent: true, dedupeKey: `sos:${s.id}:${s.escalationLevel}` },
   );
   if (e.scheduleNext) {

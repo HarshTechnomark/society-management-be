@@ -54,6 +54,51 @@ const hhmmToMinutes = (t: string): number => {
   return (h ?? 0) * 60 + (m ?? 0);
 };
 
+// ------------------------------------------------------------------ society time as text (notifications)
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** `HH:MM[:SS]` → `6:00 pm`. */
+export function clockText(time: string): string {
+  const mins = hhmmToMinutes(time);
+  const h = Math.floor(mins / 60) % 24;
+  return `${h % 12 || 12}:${String(mins % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+/** `YYYY-MM-DD` → `24 Nov`. */
+export const dayText = (date: string): string =>
+  `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
+/** An instant in society time: `24 Nov 6:00 pm`. */
+export function istDateTimeText(d: Date): string {
+  const x = new Date(d.getTime() + IST_OFFSET_MS).toISOString();
+  return `${dayText(x.slice(0, 10))} ${clockText(x.slice(11, 16))}`;
+}
+/**
+ * The validity of a pass as short society-time text for the visitor's SMS and WhatsApp: `24 Nov 6:00 pm to 11:00 pm` (one day),
+ * `24 Nov 6:00 pm to 25 Nov 2:00 am`, or for a recurring pass `24 Nov to 30 Nov, 9:00 am to 6:00 pm`.
+ */
+export function passValidText(p: {
+  validFrom?: Date | null;
+  validUntil?: Date | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  windowStart?: string | null;
+  windowEnd?: string | null;
+}): string {
+  if (p.validFrom && p.validUntil) {
+    const from = istDateTimeText(p.validFrom);
+    const sameDay = localDate(p.validFrom) === localDate(p.validUntil);
+    const until = new Date(p.validUntil.getTime() + IST_OFFSET_MS).toISOString();
+    return `${from} to ${sameDay ? clockText(until.slice(11, 16)) : istDateTimeText(p.validUntil)}`;
+  }
+  const days =
+    p.startDate && p.endDate && p.startDate !== p.endDate
+      ? `${dayText(p.startDate)} to ${dayText(p.endDate)}`
+      : p.startDate
+        ? dayText(p.startDate)
+        : '';
+  const window =
+    p.windowStart && p.windowEnd ? `${clockText(p.windowStart)} to ${clockText(p.windowEnd)}` : '';
+  return [days, window].filter(Boolean).join(', ');
+}
+
 // ------------------------------------------------------------------ weekdays bitmask (7.2)
 /** `['MON','WED','FRI']` → 21 (Mon=1 … Sun=64). */
 export const daysToMask = (days: readonly Weekday[]): number =>

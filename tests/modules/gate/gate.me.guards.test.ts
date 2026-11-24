@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Society, VisitorEntry, closeDb } from '../../../src/models';
+import { Notification, Society, VisitorEntry, closeDb } from '../../../src/models';
 import { advance, now } from '../../../src/lib/clock';
 import { invalidateSociety } from '../../../src/modules/access-control/access-control.public';
 import { idem, lifecycleColumns } from '../../helpers/access';
@@ -20,6 +20,8 @@ import { gateTx } from '../../../src/modules/gate/gate.shared';
 import { createWalkIn } from '../../../src/modules/gate/gate.visitors.core';
 import { receiveDelivery, returnDelivery } from '../../../src/modules/gate/gate.deliveries.core';
 import { createPass } from '../../../src/modules/gate/gate.passes.core';
+import { syncTemplates } from '../../../src/modules/communication/communication.registry';
+import { dropTemplateCache } from '../../../src/modules/communication/communication.templates';
 import { visitorEntries } from '../../../src/modules/gate/gate.public';
 import type { WalkInResult } from '../../../src/modules/gate/gate.types';
 import { systemCtx } from '../../../src/types/context';
@@ -130,7 +132,11 @@ describe('WhatsApp replies (8.15 visitorEntries.decideFromChannel)', () => {
 
     expect(await reply(e.id, w.residentId, 'DENY')).toEqual({ status: 'APPLIED', entryStatus: 'DENIED' });
     const row = (await VisitorEntry.findByPk(e.id))!;
-    expect(row).toMatchObject({ status: 'DENIED', decisionSource: 'WHATSAPP', decidedByUserId: w.residentId });
+    expect(row).toMatchObject({
+      status: 'DENIED',
+      decisionSource: 'WHATSAPP',
+      decidedByUserId: w.residentId,
+    });
     expect(await reply(e.id, w.resident2Id, 'APPROVE')).toEqual({
       status: 'REJECTED',
       code: 'VISITOR_ALREADY_DECIDED',
@@ -145,6 +151,24 @@ describe('WhatsApp replies (8.15 visitorEntries.decideFromChannel)', () => {
       code: 'APPROVAL_TIMED_OUT',
     });
     expect((await VisitorEntry.findByPk(e.id))!.status).toBe('TIMED_OUT');
+  });
+});
+
+describe('pass shared with the visitor (gate.pass_shared)', () => {
+  it('SMS is queued; WhatsApp is SKIPPED NOT_OPTED_IN: a visitor is not a user and never opted in (BR-16-21, BR-16-34)', async () => {
+    await syncTemplates(); // the dev and test seeds: fake DLT id, WhatsApp template APPROVED (10.2)
+    dropTemplateCache();
+    const made = await http.res(
+      'post',
+      '/me/visitor-passes',
+      { ...passBody(), visitorMobile: '9811122233' },
+      { headers: idem() },
+    );
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const rows = await Notification.findAll({ where: { templateKey: 'gate.pass_shared' } });
+    const by = Object.fromEntries(rows.map(r => [r.channel, r]));
+    expect(by.SMS?.status).not.toBe('SKIPPED');
+    expect(by.WHATSAPP).toMatchObject({ status: 'SKIPPED', skipReason: 'NOT_OPTED_IN' });
   });
 });
 
@@ -275,7 +299,10 @@ describe('suspended society and support access (BR-17-61, section 13)', () => {
       createPass(w.resident, { ...passBody(), hostType: 'UNIT' } as never, { admin: false }, t),
     )) as { id: number };
     const agent = await platformAs('platform_support');
-    const s = await enterAsSupport(agent.cookies, (await activeGrant(w.sid, agent.user.id, 'READ_WRITE')).id!);
+    const s = await enterAsSupport(
+      agent.cookies,
+      (await activeGrant(w.sid, agent.user.id, 'READ_WRITE')).id!,
+    );
     for (const path of [`/me/visitor-passes/${p.id}`, '/me/deliveries', `/me/visitors/${e.id}/photo-url`]) {
       const r = await s.c('get', path);
       expect([r.status, r.body.code], path).toEqual([403, 'SUPPORT_ROUTE_FORBIDDEN']);

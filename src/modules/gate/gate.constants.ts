@@ -269,6 +269,40 @@ export type ResponderStatus = (typeof RESPONDER_STATUSES)[number];
 export const SOS_OUTCOMES = ['RESOLVED', 'FALSE_ALARM'] as const;
 export type SosOutcome = (typeof SOS_OUTCOMES)[number];
 
+/** Human labels of codes that reach a person in a notification, incident title or broadcast (the admin and gate screens use the same words). */
+export const SOS_CATEGORY_LABEL: Record<SosCategory, string> = {
+  MEDICAL: 'Medical',
+  FIRE: 'Fire',
+  SECURITY: 'Security threat',
+  ELDER: 'Elder care',
+  OTHER: 'Other',
+};
+export const SOS_STATUS_LABEL: Record<SosStatus, string> = {
+  RAISED: 'Raised',
+  ACKNOWLEDGED: 'Acknowledged',
+  RESOLVED: 'Resolved',
+  CANCELLED: 'Cancelled',
+  FALSE_ALARM: 'False alarm',
+};
+export const INCIDENT_CATEGORY_LABEL: Record<IncidentCategory, string> = {
+  THEFT: 'Theft',
+  TRESPASS: 'Trespass',
+  FIGHT: 'Fight',
+  DAMAGE: 'Damage',
+  FIRE: 'Fire',
+  MEDICAL: 'Medical',
+  SUSPICIOUS_ACTIVITY: 'Suspicious activity',
+  LOST_FOUND: 'Lost and found',
+  SAFETY_HAZARD: 'Safety hazard',
+  OTHER: 'Other',
+};
+export const INCIDENT_SEVERITY_LABEL: Record<Severity, string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+  CRITICAL: 'Critical',
+};
+
 export const BLACKLIST_ACTIONS = ['BLOCK', 'WATCH'] as const;
 export type BlacklistAction = (typeof BLACKLIST_ACTIONS)[number];
 export const BLACKLIST_SUBJECTS = ['VISITOR', 'STAFF', 'HELP'] as const;

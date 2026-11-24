@@ -4,6 +4,9 @@ import type { ChannelTexts, VariablesSchema } from '../communication/communicati
 import { NOTIFY } from './gate.constants';
 
 /**
+ * Codes never reach a person: callers pass human labels (`SOS_CATEGORY_LABEL`, `SOS_STATUS_LABEL`, `INCIDENT_*_LABEL`) and society-time text
+ * (`passValidText`) for these variables, never ISO instants.
+ *
  * Section 10: the 24 `gate.*` templates, registered in module 16's registry (module key `17`) when this file is imported (`gate.public.ts` imports it).
  * They replace the metadata-only entries of `communication.registry.future.ts`. Payloads carry masked mobiles only (BR-17-59); codes appear only in
  * the resident templates of their own unit (delivery code) and in `gate.pass_shared` to the visitor. SAFETY templates ignore quiet hours and opt-outs.
@@ -104,12 +107,12 @@ const sosVars: VariablesSchema = {
 };
 const sosSample = {
   sosId: 9001,
-  category: 'MEDICAL',
+  category: 'Medical',
   place: 'B-504',
   raisedByName: 'Anita Rao',
   escalationLevel: 1,
   acknowledgedByName: 'Suresh',
-  outcome: 'RESOLVED',
+  outcome: 'Resolved',
   note: 'Ambulance called',
   link: 'https://app.societyapp.in/security/sos/9001',
 };
@@ -223,7 +226,7 @@ export const GATE_TEMPLATES: TemplateDefinition[] = [
       societyName: s(120),
       code: s(6),
       shareUrl: url(),
-      validText: s(120),
+      validText: { ...s(60), smsMaxLength: 40 },
     },
     {
       passId: 77,
@@ -232,7 +235,7 @@ export const GATE_TEMPLATES: TemplateDefinition[] = [
       societyName: 'Green Park CHS',
       code: '482915',
       shareUrl: 'https://my.societyapp.in/p/abc',
-      validText: '2 Nov, 18:00 to 23:00',
+      validText: '2 Nov 6:00 pm to 11:00 pm',
     },
     {
       inAppTitle: 'Gate pass for {{visitorName}}',
@@ -436,8 +439,8 @@ export const GATE_TEMPLATES: TemplateDefinition[] = [
     {
       incidentId: 31,
       title: 'Bike stolen from B2',
-      severity: 'HIGH',
-      category: 'THEFT',
+      severity: 'High',
+      category: 'Theft',
       place: 'Basement B2',
       link: 'https://app.societyapp.in/security/incidents/31',
     },
@@ -520,7 +523,7 @@ export const GATE_TEMPLATES: TemplateDefinition[] = [
     v,
     'STANDARD',
     ['IN_APP', 'EMAIL'],
-    { count: num(true), date: s(10) },
+    { count: num(true), date: { type: 'date' as const, required: false } },
     { count: 2, date: '2026-10-30' },
     {
       inAppTitle: '{{count}} offline sync conflicts',

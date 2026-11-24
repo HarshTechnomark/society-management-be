@@ -42,6 +42,7 @@ import {
   passCheckError,
   passExpiry,
   passValidNow,
+  passValidText,
 } from './gate.rules';
 import {
   activeUnit,
@@ -316,10 +317,14 @@ export async function createPass(
   const secrets = await passSecrets(p);
   if (visitorMobile && (input.sendToVisitor ?? true)) {
     const society = await Society.findByPk(societyId, { attributes: ['name'], transaction: t });
-    const validText =
-      p.passType === 'ONE_TIME'
-        ? `${p.validFrom!.toISOString().slice(0, 16).replace('T', ' ')} to ${p.validUntil!.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-        : `${p.startDate} to ${p.endDate}, ${input.windowStart}-${input.windowEnd}`;
+    const validText = passValidText({
+      validFrom: p.validFrom,
+      validUntil: p.validUntil,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      windowStart: input.windowStart,
+      windowEnd: input.windowEnd,
+    });
     notifyAfterCommit(
       t,
       NOTIFY.passShared,

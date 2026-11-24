@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AuditLog, EmergencyBroadcast, SecurityIncident, Society, SosAlert, closeDb } from '../../../src/models';
+import {
+  AuditLog,
+  EmergencyBroadcast,
+  InboxItem,
+  SecurityIncident,
+  Society,
+  SosAlert,
+  closeDb,
+} from '../../../src/models';
 import { invalidateSociety } from '../../../src/modules/access-control/access-control.public';
 import { lifecycleColumns, memberUser } from '../../helpers/access';
 import { events } from '../../helpers/auth';
@@ -30,23 +38,36 @@ describe('raise, duplicate, reads', () => {
     events.length = 0;
     const a = await resident('post', '/me/sos', { category: 'MEDICAL', note: 'Father fell' });
     expect(a.status, JSON.stringify(a.body)).toBe(201);
-    expect(a.body.data).toMatchObject({ status: 'RAISED', category: 'MEDICAL', unitLabel: 'A-101', duplicate: false });
+    expect(a.body.data).toMatchObject({
+      status: 'RAISED',
+      category: 'MEDICAL',
+      unitLabel: 'A-101',
+      duplicate: false,
+    });
     sosId = a.body.data.id;
     const b = await resident2('post', '/me/sos', { category: 'FIRE' });
     expect(b.status).toBe(200);
     expect(b.body.data).toMatchObject({ id: sosId, duplicate: true });
     expect(await SosAlert.count({ where: { societyId: w.sid } })).toBe(1);
     const rt = events.filter(e => e.event === 'sos.raised');
-    expect(rt.map(e => e.room).sort()).toEqual([`society:${w.sid}:admin`, `society:${w.sid}:gate`, `unit:${w.a101}`].sort());
+    expect(rt.map(e => e.room).sort()).toEqual(
+      [`society:${w.sid}:admin`, `society:${w.sid}:gate`, `unit:${w.a101}`].sort(),
+    );
     const gateEvt = rt.find(e => e.room.endsWith(':gate'))!;
-    expect(gateEvt.payload).toMatchObject({ unitLabel: 'A-101', raisedByName: 'Riya Shah', status: 'RAISED' });
+    expect(gateEvt.payload).toMatchObject({
+      unitLabel: 'A-101',
+      raisedByName: 'Riya Shah',
+      status: 'RAISED',
+    });
     expect(JSON.stringify(gateEvt.payload)).not.toMatch(/\d{10}/);
   });
   it('validation: unknown key, one of latitude/longitude, bad category', async () => {
     expect((await resident('post', '/me/sos', { category: 'MEDICAL', foo: 1 })).status).toBe(400);
     expect((await resident('post', '/me/sos', { category: 'MEDICAL', latitude: 19.1 })).status).toBe(400);
     expect((await resident('post', '/me/sos', { category: 'FLOOD' })).status).toBe(400);
-    expect((await resident('post', '/me/sos', { category: 'MEDICAL', unitId: w.a201 })).body.code).toBe('UNIT_NOT_FOUND');
+    expect((await resident('post', '/me/sos', { category: 'MEDICAL', unitId: w.a201 })).body.code).toBe(
+      'UNIT_NOT_FOUND',
+    );
   });
   it('gate needs the paired device; active list carries the raiser mobile', async () => {
     const noDevice = await gateClient(w, w.guardId, 'GATE');
@@ -54,7 +75,12 @@ describe('raise, duplicate, reads', () => {
     const r = await gate('get', '/gate/sos/active');
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.data).toHaveLength(1);
-    expect(r.body.data[0]).toMatchObject({ id: sosId, unitLabel: 'A-101', buildingName: 'Tower A', floor: 1 });
+    expect(r.body.data[0]).toMatchObject({
+      id: sosId,
+      unitLabel: 'A-101',
+      buildingName: 'Tower A',
+      floor: 1,
+    });
     expect(r.body.data[0].raisedByMobile).toMatch(/^[6-9]\d{9}$/);
     const mine = await resident('get', '/me/sos');
     expect(mine.body.data.map((x: { id: number }) => x.id)).toEqual([sosId]);
@@ -81,14 +107,24 @@ describe('raise, duplicate, reads', () => {
     expect(res.body.data.status).toBe('RESOLVED');
     const inc = await SecurityIncident.findByPk(res.body.data.incidentId);
     expect(inc).toMatchObject({ source: 'SOS', sosAlertId: sosId, category: 'MEDICAL' });
-    expect((await admin('post', `/security/sos/${sosId}/resolve`, { outcome: 'FALSE_ALARM', note: 'again' })).body.code).toBe(
-      'INVALID_STATE',
-    ); // T17-28
+    expect(inc!.title).toBe('SOS Medical at A-101'); // the label, never the code
+    const items = await InboxItem.findAll({ where: { templateKey: 'gate.sos_raised' } });
+    expect(items.length).toBeGreaterThan(0);
+    for (const i of items) expect(i.title).not.toMatch(/MEDICAL/);
+    expect(items.some(i => i.title === 'SOS Medical at A-101')).toBe(true);
+    expect(
+      (await admin('post', `/security/sos/${sosId}/resolve`, { outcome: 'FALSE_ALARM', note: 'again' })).body
+        .code,
+    ).toBe('INVALID_STATE'); // T17-28
   });
   it('admin list and detail with the audit timeline; other society ids are 404', async () => {
     const list = await admin('get', '/security/sos', undefined, { query: { status: 'RESOLVED' } });
     expect(list.status, JSON.stringify(list.body)).toBe(200);
-    expect(list.body.data[0]).toMatchObject({ id: sosId, raisedByName: 'Riya Shah', resolutionNote: 'Ambulance took him to hospital' });
+    expect(list.body.data[0]).toMatchObject({
+      id: sosId,
+      raisedByName: 'Riya Shah',
+      resolutionNote: 'Ambulance took him to hospital',
+    });
     const d = await admin('get', `/security/sos/${sosId}`);
     expect(d.body.data.timeline.map((x: { label: string }) => x.label)).toEqual([
       'SOS raised',
@@ -99,11 +135,14 @@ describe('raise, duplicate, reads', () => {
     expect(d.body.data.timeline[1]).toMatchObject({ byName: 'Pradeep Singh' });
     // T17-32: an id of another society
     expect((await admin('get', `/security/sos/${sosId + 100000}`)).body.code).toBe('SOS_NOT_FOUND');
-    expect((await gate('post', `/gate/sos/${sosId + 100000}/acknowledge`, {})).body.code).toBe('SOS_NOT_FOUND');
-    expect((await resident('post', `/me/sos/${sosId + 100000}/cancel`, {})).body.code).toBe('SOS_NOT_FOUND');
-    expect((await admin('get', '/security/sos', undefined, { query: { from: '2026-01-01', to: '2027-06-01' } })).status).toBe(
-      400,
+    expect((await gate('post', `/gate/sos/${sosId + 100000}/acknowledge`, {})).body.code).toBe(
+      'SOS_NOT_FOUND',
     );
+    expect((await resident('post', `/me/sos/${sosId + 100000}/cancel`, {})).body.code).toBe('SOS_NOT_FOUND');
+    expect(
+      (await admin('get', '/security/sos', undefined, { query: { from: '2026-01-01', to: '2027-06-01' } }))
+        .status,
+    ).toBe(400);
   });
   it('raiser cancels a RAISED alert; family member cannot cancel it (403); gate raise at a place; admin needs a place', async () => {
     const a = await resident('post', '/me/sos', { category: 'SECURITY' });
@@ -111,13 +150,19 @@ describe('raise, duplicate, reads', () => {
     expect((await resident2('post', `/me/sos/${a.body.data.id}/cancel`, {})).status).toBe(403);
     const c = await resident('post', `/me/sos/${a.body.data.id}/cancel`, { reason: 'Pressed by mistake' });
     expect(c.body.data.status).toBe('CANCELLED');
-    expect(await AuditLog.count({ where: { entityType: 'sos_alert', action: 'gate.sos_alert.cancelled' } })).toBe(1);
+    expect(
+      await AuditLog.count({ where: { entityType: 'sos_alert', action: 'gate.sos_alert.cancelled' } }),
+    ).toBe(1);
     const g = await gate('post', '/gate/sos', { category: 'SECURITY', clientEventId: ceid() });
     expect(g.status, JSON.stringify(g.body)).toBe(201);
     expect((await SosAlert.findByPk(g.body.data.id))!.locationNodeId).toBe(w.gate1);
     expect((await gate('post', '/gate/sos', { category: 'SECURITY' })).status).toBe(400); // clientEventId required
     expect((await admin('post', '/security/sos', { category: 'OTHER' })).status).toBe(400);
-    const ad = await admin('post', '/security/sos', { category: 'OTHER', locationNodeId: w.gate2, note: 'Fight at gate 2' });
+    const ad = await admin('post', '/security/sos', {
+      category: 'OTHER',
+      locationNodeId: w.gate2,
+      note: 'Fight at gate 2',
+    });
     expect(ad.status).toBe(201);
     // permissions: a resident cannot use the admin routes, a guard cannot list admin SOS
     expect((await resident('get', '/security/sos')).status).toBe(403);
@@ -139,24 +184,38 @@ describe('FIRE handoff, responders, plan and society state', () => {
     expect(b).toHaveLength(1);
     expect(b[0]).toMatchObject({ type: 'FIRE', status: 'ACTIVE', startedBy: w.residentId });
     // a second press is the same alert: no second broadcast
-    expect((await resident2('post', '/me/sos', { category: 'FIRE' })).body.data).toMatchObject({ id: fireId, duplicate: true });
+    expect((await resident2('post', '/me/sos', { category: 'FIRE' })).body.data).toMatchObject({
+      id: fireId,
+      duplicate: true,
+    });
     expect(await EmergencyBroadcast.count({ where: { societyId: w.sid, sosAlertId: fireId } })).toBe(1);
   });
   it('admin startBroadcast hands off a non-FIRE SOS as an OTHER broadcast', async () => {
-    const r = await admin('post', '/security/sos', { category: 'SECURITY', locationNodeId: w.gate2, startBroadcast: true });
+    const r = await admin('post', '/security/sos', {
+      category: 'SECURITY',
+      locationNodeId: w.gate2,
+      startBroadcast: true,
+    });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
-    expect(await EmergencyBroadcast.findOne({ where: { sosAlertId: r.body.data.id } })).toMatchObject({ type: 'OTHER' });
+    expect(await EmergencyBroadcast.findOne({ where: { sosAlertId: r.body.data.id } })).toMatchObject({
+      type: 'OTHER',
+    });
   });
   it('responder status only by the acknowledging guard (403 for another guard), REACHED cannot go back (409)', async () => {
     const other = await memberUser(w.society, 'guard', { name: 'Second Guard' });
     const g2 = await gateClient(w, other.id!, 'GATE', { device: true });
     expect((await gate('post', `/gate/sos/${fireId}/acknowledge`, {})).status).toBe(200);
-    const denied = await g2('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'ON_THE_WAY' });
+    const denied = await g2('post', `/gate/sos/${fireId}/responder-status`, {
+      responderStatus: 'ON_THE_WAY',
+    });
     expect(denied.status).toBe(403);
     expect(denied.body.code).toBe('PERMISSION_DENIED');
-    expect((await gate('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'REACHED' })).status).toBe(200);
     expect(
-      (await gate('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'ON_THE_WAY' })).body.code,
+      (await gate('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'REACHED' })).status,
+    ).toBe(200);
+    expect(
+      (await gate('post', `/gate/sos/${fireId}/responder-status`, { responderStatus: 'ON_THE_WAY' })).body
+        .code,
     ).toBe('INVALID_STATE');
     // the unit room gets the short 9.3 payload, without any mobile
     const unitEvt = events.filter(e => e.room === `unit:${w.a101}` && e.event === 'sos.updated').pop()!;
@@ -172,7 +231,10 @@ describe('FIRE handoff, responders, plan and society state', () => {
   it('SUSPENDED: acknowledge, resolve and raise still work (T17-24, section 14); CLOSED: 423 SOCIETY_CLOSED (T17-25)', async () => {
     await setStatus('SUSPENDED');
     try {
-      const res = await gate('post', `/gate/sos/${fireId}/resolve`, { outcome: 'FALSE_ALARM', note: 'Burnt toast only' });
+      const res = await gate('post', `/gate/sos/${fireId}/resolve`, {
+        outcome: 'FALSE_ALARM',
+        note: 'Burnt toast only',
+      });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
       expect(res.body.data.status).toBe('FALSE_ALARM');
       const raised = await resident('post', '/me/sos', { category: 'ELDER' });
@@ -182,7 +244,9 @@ describe('FIRE handoff, responders, plan and society state', () => {
       const closed = await resident('post', `/me/sos/${raised.body.data.id}/cancel`, {});
       expect(closed.status).toBe(423);
       expect(closed.body.code).toBe('SOCIETY_CLOSED');
-      expect((await gate('post', '/gate/sos', { category: 'OTHER', clientEventId: ceid() })).body.code).toBe('SOCIETY_CLOSED');
+      expect((await gate('post', '/gate/sos', { category: 'OTHER', clientEventId: ceid() })).body.code).toBe(
+        'SOCIETY_CLOSED',
+      );
     } finally {
       await setStatus('ACTIVE');
     }

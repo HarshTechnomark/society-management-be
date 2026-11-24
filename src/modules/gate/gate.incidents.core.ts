@@ -13,8 +13,11 @@ import {
   NOTIFY,
   PERM,
   RT,
+  INCIDENT_CATEGORY_LABEL,
+  INCIDENT_SEVERITY_LABEL,
   roomAdmin,
   type IncidentSource,
+  type Severity,
 } from './gate.constants';
 import { gatePorts } from './gate.ports';
 import { assertOccurredAt, deviceTime } from './gate.rules';
@@ -130,8 +133,8 @@ export async function createIncident(
       {
         incidentId: row.id,
         title: row.title,
-        severity: row.severity,
-        category: row.category,
+        severity: INCIDENT_SEVERITY_LABEL[row.severity as Severity],
+        category: INCIDENT_CATEGORY_LABEL[row.category],
         place: row.locationText,
       },
       { societyId },
