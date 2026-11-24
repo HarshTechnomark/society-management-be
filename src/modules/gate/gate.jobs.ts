@@ -6,6 +6,7 @@ import { GATE_QUEUE, JOBS, JOB_TAG } from './gate.constants';
 import { societyCtx } from './gate.shared';
 import { escalateSos } from './gate.sos.core';
 import { timeOutEntry } from './gate.visitors.core';
+import { registerPart4Jobs } from './gate.jobs.part4';
 
 export { GATE_QUEUE };
 
@@ -38,4 +39,5 @@ export function registerFoundationJobs(): void {
 export function registerGateJobs(): void {
   registerFoundationJobs();
   // parts add their registration here, one line each
+  registerPart4Jobs(); // 17.4
 }

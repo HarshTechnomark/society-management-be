@@ -6,6 +6,7 @@ import type { Ctx } from '../../types/context';
 import { ENTITY, ERR, LIMITS, type GateEventType } from './gate.constants';
 import { collectDelivery, receiveDelivery, returnDelivery } from './gate.deliveries.core';
 import { createIncident } from './gate.incidents.core';
+import { keyIssueHandler, keyReturnHandler } from './gate.keys.service';
 import { admitPass } from './gate.passes.core';
 import { isDeferred, notFound } from './gate.shared';
 import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
@@ -131,6 +132,8 @@ export function registerFoundationEventHandlers(): void {
     const r = await resolveSos(ctx, e.targetId, p(e), t);
     return { entityType: ENTITY.sos, entityId: r.id };
   });
+  registerGateEventHandler('KEY_ISSUE', keyIssueHandler); // part 17.4
+  registerGateEventHandler('KEY_RETURN', keyReturnHandler); // part 17.4
 }
 
 /**

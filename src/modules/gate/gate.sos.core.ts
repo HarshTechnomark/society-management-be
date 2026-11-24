@@ -1,5 +1,5 @@
 import type { Transaction } from 'sequelize';
-import { LocationNode, SosAlert, Unit, User } from '../../models';
+import { Building, LocationNode, SosAlert, Unit, User } from '../../models';
 import { now } from '../../lib/clock';
 import { logger } from '../../lib/logger';
 import { enqueueAfterCommit } from '../../lib/queue';
@@ -58,19 +58,52 @@ async function placeOf(s: SosAlert, t?: Transaction): Promise<string> {
 const nameOf = async (userId: number | null, t?: Transaction) =>
   userId ? ((await User.findByPk(userId, { attributes: ['name'], transaction: t }))?.name ?? 'User') : null;
 
-/** Realtime of one SOS change on the gate, admin and unit rooms (9.3; no mobiles). */
+/**
+ * The 8.8.3 item of one alert (`GET /gate/sos/active` shape) WITHOUT the raiser's mobile: the gate and admin rooms receive it on every SOS change
+ * (9.3, part 17.4); `/gate/sos/active` adds `raisedByMobile`.
+ */
+export async function sosItem(s: SosAlert, t?: Transaction) {
+  const unit = s.unitId
+    ? await Unit.findByPk(s.unitId, { attributes: ['label', 'buildingId', 'floor'], transaction: t })
+    : null;
+  const building = unit
+    ? await Building.findByPk(unit.buildingId, { attributes: ['name'], transaction: t })
+    : null;
+  const node = s.locationNodeId
+    ? await LocationNode.findByPk(s.locationNodeId, { attributes: ['name'], transaction: t })
+    : null;
+  return {
+    id: s.id,
+    sosId: s.id,
+    status: s.status,
+    category: s.category,
+    unitId: s.unitId,
+    unitLabel: unit?.label ?? null,
+    buildingName: building?.name ?? null,
+    floor: unit?.floor ?? null,
+    locationName: node?.name ?? null,
+    raisedByName: await nameOf(s.raisedByUserId, t),
+    note: s.note,
+    escalationLevel: s.escalationLevel,
+    acknowledgedByName: await nameOf(s.acknowledgedByUserId, t),
+    responderStatus: s.responderStatus,
+    createdAt: s.createdAt,
+  };
+}
+
+/** Realtime of one SOS change on the gate, admin and unit rooms (9.3; no mobiles). The unit room gets the short 9.3 payload. */
 async function emitSos(t: Transaction, s: SosAlert, event: string): Promise<void> {
-  const ackName = await nameOf(s.acknowledgedByUserId, t);
+  const item = await sosItem(s, t);
   const payload = {
     sosId: s.id,
     status: s.status,
     category: s.category,
     escalationLevel: s.escalationLevel,
-    acknowledgedByName: ackName,
+    acknowledgedByName: item.acknowledgedByName,
     responderStatus: s.responderStatus,
   };
-  emitAfterCommit(t, roomGate(s.societyId), event, payload);
-  emitAfterCommit(t, roomAdmin(s.societyId), event, payload);
+  emitAfterCommit(t, roomGate(s.societyId), event, item);
+  emitAfterCommit(t, roomAdmin(s.societyId), event, item);
   if (s.unitId) emitAfterCommit(t, roomUnit(s.unitId), event, payload);
   touchReports(t, s.societyId);
 }

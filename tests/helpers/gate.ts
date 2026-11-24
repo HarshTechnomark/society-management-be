@@ -1,5 +1,5 @@
 import { QueryTypes } from 'sequelize';
-import { GuardDevice, InboxItem, Notification, Society, sequelize } from '../../src/models';
+import { GuardDevice, InboxItem, Notification, Society, User, sequelize } from '../../src/models';
 import { setNow } from '../../src/lib/clock';
 import { registerResidents } from '../../src/modules/residents/residents.public';
 import { setResidentPorts } from '../../src/modules/residents/residents.ports';
@@ -11,7 +11,7 @@ import { deviceTokenHash } from '../../src/modules/gate/gate.crypto';
 import type { GateSite } from '../../src/modules/gate/gate.types';
 import type { Ctx } from '../../src/types/context';
 import { systemCtx } from '../../src/types/context';
-import { memberUser } from './access';
+import { as, login, memberUser } from './access';
 import { residentUser } from './residents';
 import { makeBuilding, makeUnit, resetSetup, setupSociety } from './society-setup';
 
@@ -194,3 +194,24 @@ export const ceid = (): string => {
   uuid += 1;
   return `00000000-0000-4000-8000-${String(uuid).padStart(12, '0')}`;
 };
+
+// ------------------------------------------------------------------ part 17.4: HTTP clients
+/** Signs a user of the world in (OTP only: guards and residents have no MFA) and returns the caller; `device` adds the paired-device cookie. */
+export async function gateClient(
+  w: GateWorld,
+  userId: number,
+  app: 'ADMIN' | 'RESIDENT' | 'GATE' = 'ADMIN',
+  o: { device?: boolean } = {},
+) {
+  const u = (await User.findByPk(userId))!;
+  const cookies = await login(
+    { id: u.id!, mobile: u.mobile!, email: null, totpSecret: null, recoveryCodes: [] },
+    { app, societyId: w.sid },
+  );
+  return as(o.device ? { ...cookies, sa_gate_device: w.deviceToken } : cookies, app);
+}
+/** A signed-in member of the world's society with a role (MFA handled by the helper). */
+export async function gateMember(w: GateWorld, roleKey: string, name = roleKey) {
+  const u = await memberUser(w.society, roleKey, { name });
+  return { user: u, c: as(await login(u, { societyId: w.sid })) };
+}

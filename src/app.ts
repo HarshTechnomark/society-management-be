@@ -62,6 +62,10 @@ import { communicationMeRoutes } from './modules/communication/communication.me.
 import { communicationInboxRoutes } from './modules/communication/communication.inbox.routes';
 import { communicationPrefsRoutes } from './modules/communication/communication.prefs.routes';
 import { communicationPushRoutes } from './modules/communication/communication.push.routes';
+import { gateSosRoutes } from './modules/gate/gate.sos.routes';
+import { gateIncidentRoutes } from './modules/gate/gate.incidents.routes';
+import { gateCardRoutes } from './modules/gate/gate.cards.routes';
+import { gateKeyRoutes } from './modules/gate/gate.keys.routes';
 import { requestMetrics } from './modules/platform-ops/platform-ops.metrics';
 import { platformIpAllowlist } from './modules/platform-ops/platform-ops.ip-allowlist';
 import './modules/auth/auth.templates';
@@ -192,6 +196,11 @@ export function createApp(): Express {
   api.use(communicationPushRoutes);
   // module 16 (16.4): platform template registry, platform delivery log, messaging webhook
   api.use(communicationPlatformRoutes);
+  // module 17 (17.4): SOS, incidents, access cards, key register
+  api.use(gateSosRoutes);
+  api.use(gateIncidentRoutes);
+  api.use(gateCardRoutes);
+  api.use(gateKeyRoutes);
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 
