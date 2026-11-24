@@ -6,6 +6,7 @@ import { GATE_QUEUE, JOBS, JOB_TAG } from './gate.constants';
 import { societyCtx } from './gate.shared';
 import { escalateSos } from './gate.sos.core';
 import { timeOutEntry } from './gate.visitors.core';
+import { registerDevicesShiftsPatrolJobs } from './gate.patrol.jobs';
 
 export { GATE_QUEUE };
 
@@ -38,4 +39,5 @@ export function registerFoundationJobs(): void {
 export function registerGateJobs(): void {
   registerFoundationJobs();
   // parts add their registration here, one line each
+  registerDevicesShiftsPatrolJobs(); // 17.1: patrol-schedule, patrol-close, shift-watch, device-offline-check
 }

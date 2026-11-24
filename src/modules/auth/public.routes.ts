@@ -45,6 +45,9 @@ export const PUBLIC_ROUTES: Rule[] = [
   { method: 'GET', path: '/dev/accounts/sample-statement' }, // module 13 (13.3b): sample bank statement CSV for demos
   { method: 'POST', path: '/dev/accounts/settlements/generate' }, // module 13 (13.3a): settlement from captured online payments
   { method: 'POST', path: /^\/dev\/approvals\/\d+\/(approve|reject)$/ },
+  { method: 'POST', path: '/gate/devices/pair' }, // module 17 (17.1): pairing code, no session (BR-17-3)
+  { method: 'GET', path: '/gate/shift/guards' }, // module 17 (17.1): device cookie only (8.4.1)
+  { method: 'POST', path: '/gate/shift/login' }, // module 17 (17.1): device cookie + PIN (8.4.3)
   { method: 'POST', path: /^\/webhooks\// },
 ];
 

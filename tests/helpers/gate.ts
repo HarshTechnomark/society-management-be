@@ -84,6 +84,9 @@ export interface GateWorld {
   /** A second approver of A-101 (family member). */
   resident2: Ctx;
   resident2Id: number;
+  /** 17.1 (additive): the signed-in users, for HTTP tests (`login(w.adminUser)`, `login(w.guardUser, { app: 'GATE' })`). */
+  adminUser: Awaited<ReturnType<typeof memberUser>>;
+  guardUser: Awaited<ReturnType<typeof memberUser>>;
 }
 
 /** A society of `plan` with tower A, flats A-101 and A-201, two gates, a guard, an ACTIVE device at gate 1 and two approvers of A-101. */
@@ -155,6 +158,8 @@ export async function gateWorld(plan: 'STARTER' | 'STANDARD' | 'PREMIUM' = 'PREM
       roleKey: 'family_member',
     }),
     resident2Id: r2.user.id,
+    adminUser: user,
+    guardUser,
   };
 }
 
@@ -253,3 +258,46 @@ export async function householdDeny(w: GateWorld, userId: number, keys: string[]
   }
   await flushAcl();
 }
+/** 17.1 (additive): a device of `societyId` with a known cookie token (and optional guard PIN items). */
+export async function gateDeviceRow(
+  societyId: number,
+  o: {
+    name?: string;
+    gateNodeId?: number | null;
+    status?: 'ACTIVE' | 'PENDING_PAIRING' | 'REVOKED';
+    pins?: { userId: number; pinHash: string }[];
+  } = {},
+): Promise<{ device: GuardDevice; token: string }> {
+  deviceSeq += 1;
+  const token = `test-device-${societyId}-${deviceSeq}`.padEnd(43, 'y');
+  const device = await GuardDevice.create({
+    societyId,
+    name: o.name ?? `Device ${deviceSeq}`,
+    deviceType: 'TABLET',
+    gateNodeId: o.gateNodeId ?? null,
+    status: o.status ?? 'ACTIVE',
+    pairingCodeHash: null,
+    pairingCodeExpiresAt: null,
+    deviceTokenHash: deviceTokenHash(token),
+    pairedAt: new Date(),
+    pairedFromIp: null,
+    userAgent: null,
+    appVersion: null,
+    lastSeenAt: null,
+    lastIp: null,
+    offlineAlertedAt: null,
+    guardPins: (o.pins ?? []).map(p => ({
+      ...p,
+      setAt: new Date().toISOString(),
+      failedCount: 0,
+      lockedUntil: null,
+    })),
+    revokedAt: null,
+    revokedBy: null,
+    revokeReason: null,
+    createdBy: null,
+    updatedBy: null,
+  });
+  return { device, token };
+}
+let deviceSeq = 0;

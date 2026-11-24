@@ -7,6 +7,7 @@ import { ENTITY, ERR, LIMITS, type GateEventType } from './gate.constants';
 import { collectDelivery, receiveDelivery, returnDelivery } from './gate.deliveries.core';
 import { createIncident } from './gate.incidents.core';
 import { admitPass } from './gate.passes.core';
+import { patrolScanEvent } from './gate.patrol.service';
 import { isDeferred, notFound } from './gate.shared';
 import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
@@ -142,6 +143,7 @@ export function registerFoundationEventHandlers(): void {
   registerGateEventHandler('DELIVERY_RECEIVE', gv.DELIVERY_RECEIVE);
   registerGateEventHandler('DELIVERY_COLLECT', gv.DELIVERY_COLLECT);
   registerGateEventHandler('DELIVERY_RETURN', gv.DELIVERY_RETURN);
+  registerGateEventHandler('PATROL_SCAN', patrolScanEvent); // 17.1
 }
 
 /**
