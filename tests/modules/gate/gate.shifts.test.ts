@@ -67,7 +67,12 @@ describe('17.1 roster (8.13.3, BR-17-10)', () => {
       '/security/guard-shifts',
       {
         shifts: [
-          { guardUserId: w.guardId, gateNodeId: w.gate1, plannedStart: iso(30 * MIN), plannedEnd: iso(12 * 60 * MIN) },
+          {
+            guardUserId: w.guardId,
+            gateNodeId: w.gate1,
+            plannedStart: iso(30 * MIN),
+            plannedEnd: iso(12 * 60 * MIN),
+          },
           { guardUserId: guard2.id, plannedStart: iso(13 * 60 * MIN), plannedEnd: iso(20 * 60 * MIN) },
         ],
       },
@@ -88,7 +93,9 @@ describe('17.1 roster (8.13.3, BR-17-10)', () => {
     const overlap = await admin(
       'post',
       '/security/guard-shifts',
-      { shifts: [{ guardUserId: w.guardId, plannedStart: iso(2 * 60 * MIN), plannedEnd: iso(4 * 60 * MIN) }] },
+      {
+        shifts: [{ guardUserId: w.guardId, plannedStart: iso(2 * 60 * MIN), plannedEnd: iso(4 * 60 * MIN) }],
+      },
       { headers: idem() },
     );
     expect([overlap.status, overlap.body.code]).toEqual([409, 'SHIFT_OVERLAP']);
@@ -98,32 +105,68 @@ describe('17.1 roster (8.13.3, BR-17-10)', () => {
       '/security/guard-shifts',
       {
         shifts: [
-          { guardUserId: guard2.id, plannedStart: iso(2 * 24 * 60 * MIN), plannedEnd: iso(2 * 24 * 60 * MIN + 8 * 60 * MIN) },
-          { guardUserId: guard2.id, plannedStart: iso(2 * 24 * 60 * MIN + 60 * MIN), plannedEnd: iso(2 * 24 * 60 * MIN + 9 * 60 * MIN) },
+          {
+            guardUserId: guard2.id,
+            plannedStart: iso(2 * 24 * 60 * MIN),
+            plannedEnd: iso(2 * 24 * 60 * MIN + 8 * 60 * MIN),
+          },
+          {
+            guardUserId: guard2.id,
+            plannedStart: iso(2 * 24 * 60 * MIN + 60 * MIN),
+            plannedEnd: iso(2 * 24 * 60 * MIN + 9 * 60 * MIN),
+          },
         ],
       },
       { headers: idem() },
     );
-    expect([inBatch.status, inBatch.body.code, inBatch.body.errors[0].field]).toEqual([409, 'SHIFT_OVERLAP', 'shifts.1']);
+    expect([inBatch.status, inBatch.body.code, inBatch.body.errors[0].field]).toEqual([
+      409,
+      'SHIFT_OVERLAP',
+      'shifts.1',
+    ]);
     expect(await GuardShift.count({ where: { societyId: w.sid } })).toBe(2); // all or nothing
     const long = await admin(
       'post',
       '/security/guard-shifts',
-      { shifts: [{ guardUserId: guard2.id, plannedStart: iso(3 * 24 * 60 * MIN), plannedEnd: iso(3 * 24 * 60 * MIN + 17 * 60 * MIN) }] },
+      {
+        shifts: [
+          {
+            guardUserId: guard2.id,
+            plannedStart: iso(3 * 24 * 60 * MIN),
+            plannedEnd: iso(3 * 24 * 60 * MIN + 17 * 60 * MIN),
+          },
+        ],
+      },
       { headers: idem() },
     );
     expect([long.status, long.body.code]).toEqual([422, 'SHIFT_TIMES_INVALID']);
     const far = await admin(
       'post',
       '/security/guard-shifts',
-      { shifts: [{ guardUserId: guard2.id, plannedStart: iso(61 * 24 * 60 * MIN), plannedEnd: iso(61 * 24 * 60 * MIN + 60 * MIN) }] },
+      {
+        shifts: [
+          {
+            guardUserId: guard2.id,
+            plannedStart: iso(61 * 24 * 60 * MIN),
+            plannedEnd: iso(61 * 24 * 60 * MIN + 60 * MIN),
+          },
+        ],
+      },
       { headers: idem() },
     );
     expect(far.body.code).toBe('SHIFT_TIMES_INVALID');
     const notGuard = await admin(
       'post',
       '/security/guard-shifts',
-      { shifts: [{ guardUserId: w.adminId, plannedStart: iso(5 * 24 * 60 * MIN), plannedEnd: iso(5 * 24 * 60 * MIN + 60 * MIN) }] },
+      {
+        shifts: [
+          {
+            guardUserId: w.adminId,
+            plannedStart: iso(5 * 24 * 60 * MIN),
+            plannedEnd: iso(5 * 24 * 60 * MIN + 60 * MIN),
+          },
+        ],
+      },
       { headers: idem() },
     );
     expect([notGuard.status, notGuard.body.code, notGuard.body.errors[0].field]).toEqual([
@@ -158,8 +201,17 @@ describe('17.1 PIN and shift login (8.4.1 to 8.4.3)', () => {
       cookies: { sa_gate_device: w.deviceToken },
     });
     expect(tiles.status, JSON.stringify(tiles.body)).toBe(200);
-    expect(tiles.body.data[0]).toMatchObject({ userId: w.guardId, name: 'Pradeep Singh', hasPin: true, pinLocked: false, rosteredNow: true });
-    expect(tiles.body.data.find((t: { userId: number }) => t.userId === guard2.id)).toMatchObject({ hasPin: false, rosteredNow: false });
+    expect(tiles.body.data[0]).toMatchObject({
+      userId: w.guardId,
+      name: 'Pradeep Singh',
+      hasPin: true,
+      pinLocked: false,
+      rosteredNow: true,
+    });
+    expect(tiles.body.data.find((t: { userId: number }) => t.userId === guard2.id)).toMatchObject({
+      hasPin: false,
+      rosteredNow: false,
+    });
   });
 
   it('T17-17 five wrong PINs in parallel lock the PIN; the correct PIN is refused until 15 minutes pass', async () => {
@@ -168,8 +220,19 @@ describe('17.1 PIN and shift login (8.4.1 to 8.4.3)', () => {
       Array.from({ length: 5 }, () => gate('/gate/shift/login', { userId: w.guardId, pin: '1357' }, dev)),
     );
     const codes = wrong.map(r => `${r.status} ${r.body.code}`).sort();
-    expect(codes).toEqual(['401 PIN_INVALID', '401 PIN_INVALID', '401 PIN_INVALID', '401 PIN_INVALID', '429 PIN_LOCKED']);
-    expect(wrong.map(r => r.body.errors?.[0]?.attemptsLeft).filter(Boolean).sort()).toEqual([1, 2, 3, 4]);
+    expect(codes).toEqual([
+      '401 PIN_INVALID',
+      '401 PIN_INVALID',
+      '401 PIN_INVALID',
+      '401 PIN_INVALID',
+      '429 PIN_LOCKED',
+    ]);
+    expect(
+      wrong
+        .map(r => r.body.errors?.[0]?.attemptsLeft)
+        .filter(Boolean)
+        .sort(),
+    ).toEqual([1, 2, 3, 4]);
     const locked = await gate('/gate/shift/login', { userId: w.guardId, pin: '2580' }, dev);
     expect([locked.status, locked.body.code]).toEqual([429, 'PIN_LOCKED']);
     expect(locked.body.errors[0].lockedUntil).toBeTruthy();
@@ -179,21 +242,38 @@ describe('17.1 PIN and shift login (8.4.1 to 8.4.3)', () => {
     expect([noPin.status, noPin.body.code]).toEqual([409, 'PIN_NOT_SET']);
     const notGuard = await gate('/gate/shift/login', { userId: w.adminId, pin: '2580' }, dev);
     expect([notGuard.status, notGuard.body.code]).toEqual([403, 'NOT_A_GUARD']);
-    const badGate = await gate('/gate/shift/login', { userId: w.guardId, pin: '2580', gateNodeId: 999999 }, dev);
+    const badGate = await gate(
+      '/gate/shift/login',
+      { userId: w.guardId, pin: '2580', gateNodeId: 999999 },
+      dev,
+    );
     expect(badGate.status).toBe(429); // still locked: the PIN is checked first
 
     advance(16 * MIN);
     const okLogin = await gate('/gate/shift/login', { userId: w.guardId, pin: '2580' }, dev);
     expect(okLogin.status, JSON.stringify(okLogin.body)).toBe(200);
-    expect(okLogin.body.data.shift).toMatchObject({ id: rosterId, status: 'ON_DUTY', gate: { id: w.gate1, name: 'Main Gate' } });
+    expect(okLogin.body.data.shift).toMatchObject({
+      id: rosterId,
+      status: 'ON_DUTY',
+      gate: { id: w.gate1, name: 'Main Gate' },
+    });
     expect(okLogin.body.data.me).toEqual({ id: w.guardId, name: 'Pradeep Singh' });
     pinCookies = { ...cookiesFrom(okLogin), sa_gate_device: w.deviceToken };
     expect(pinCookies.sa_access).toBeTruthy();
     const shift = await GuardShift.findByPk(rosterId);
     expect(shift).toMatchObject({ startDeviceId: w.device.id, status: 'ON_DUTY' });
     const session = await Session.findByPk(shift!.sessionId!);
-    expect(session).toMatchObject({ clientApp: 'GATE', amr: ['PIN'], mfaVerified: false, activeSocietyId: w.sid });
-    expect(gatePortCalls.some(c => c.fn === 'staff.recordGuardDuty' && (c.input as { direction: string }).direction === 'IN')).toBe(true);
+    expect(session).toMatchObject({
+      clientApp: 'GATE',
+      amr: ['PIN'],
+      mfaVerified: false,
+      activeSocietyId: w.sid,
+    });
+    expect(
+      gatePortCalls.some(
+        c => c.fn === 'staff.recordGuardDuty' && (c.input as { direction: string }).direction === 'IN',
+      ),
+    ).toBe(true);
     const pins = (await GuardDevice.findByPk(w.device.id))!.guardPins;
     expect(pins[0]).toMatchObject({ failedCount: 0, lockedUntil: null });
 
@@ -214,12 +294,24 @@ describe('17.1 PIN and shift login (8.4.1 to 8.4.3)', () => {
     expect([busy.status, busy.body.code]).toEqual([409, 'GUARD_ON_DUTY_ELSEWHERE']);
     const take = await gate('/gate/shift/login', { userId: w.guardId, pin: '2580', takeOver: true }, dev);
     expect(take.status, JSON.stringify(take.body)).toBe(200);
-    expect(take.body.data.shift).toMatchObject({ status: 'ON_DUTY', gate: { id: w.gate2 }, plannedStart: null });
+    expect(take.body.data.shift).toMatchObject({
+      status: 'ON_DUTY',
+      gate: { id: w.gate2 },
+      plannedStart: null,
+    });
     expect(await GuardShift.findByPk(rosterId)).toMatchObject({ status: 'ENDED', endReason: 'TAKEOVER' });
-    const old = await gate('/gate/devices/heartbeat', { appVersion: '1.0.0', pendingQueueSize: 0 }, pinCookies);
+    const old = await gate(
+      '/gate/devices/heartbeat',
+      { appVersion: '1.0.0', pendingQueueSize: 0 },
+      pinCookies,
+    );
     expect(old.status).toBe(401);
     pinCookies = { ...cookiesFrom(take), sa_gate_device: d2.token };
-    const hb = await gate('/gate/devices/heartbeat', { appVersion: '1.0.0', pendingQueueSize: 0 }, pinCookies);
+    const hb = await gate(
+      '/gate/devices/heartbeat',
+      { appVersion: '1.0.0', pendingQueueSize: 0 },
+      pinCookies,
+    );
     expect(hb.status, JSON.stringify(hb.body)).toBe(200);
   });
 
@@ -230,7 +322,11 @@ describe('17.1 PIN and shift login (8.4.1 to 8.4.3)', () => {
     expect(unknownKey.status).toBe(400);
     const self = await gate('/gate/shift/end', { checklist: CHECK, handoverToUserId: w.guardId }, pinCookies);
     expect([self.status, self.body.code]).toEqual([422, 'GUARD_NOT_ELIGIBLE']);
-    const adminTo = await gate('/gate/shift/end', { checklist: CHECK, handoverToUserId: w.adminId }, pinCookies);
+    const adminTo = await gate(
+      '/gate/shift/end',
+      { checklist: CHECK, handoverToUserId: w.adminId },
+      pinCookies,
+    );
     expect(adminTo.body.code).toBe('GUARD_NOT_ELIGIBLE');
     const end = await gate(
       '/gate/shift/end',
@@ -238,9 +334,20 @@ describe('17.1 PIN and shift login (8.4.1 to 8.4.3)', () => {
       pinCookies,
     );
     expect(end.status, JSON.stringify(end.body)).toBe(200);
-    expect(end.body.data.handoverSnapshot).toEqual({ insideCount: 0, waitingCount: 0, deliveriesAtGate: 0, openIncidents: 0, keysOut: 0 });
+    expect(end.body.data.handoverSnapshot).toEqual({
+      insideCount: 0,
+      waitingCount: 0,
+      deliveriesAtGate: 0,
+      openIncidents: 0,
+      keysOut: 0,
+    });
     const ended = await GuardShift.findByPk(end.body.data.shiftId);
-    expect(ended).toMatchObject({ status: 'ENDED', endReason: 'HANDOVER', handoverToUserId: guard2.id, handoverNote: 'Barrier slow' });
+    expect(ended).toMatchObject({
+      status: 'ENDED',
+      endReason: 'HANDOVER',
+      handoverToUserId: guard2.id,
+      handoverNote: 'Barrier slow',
+    });
     expect(ended!.handoverChecklist).toMatchObject({ cctvWorking: false });
     const again = await gate('/gate/shift/end', { checklist: CHECK }, pinCookies);
     expect([again.status, again.body.code]).toEqual([404, 'SHIFT_NOT_FOUND']);
@@ -276,25 +383,46 @@ describe('17.1 admin shift actions, jobs and isolation', () => {
     });
     expect(wide.status).toBe(400);
 
-    const sched = (await GuardShift.findOne({ where: { societyId: w.sid, guardUserId: guard2.id, status: 'SCHEDULED' } }))!;
-    const stale = await admin('patch', `/security/guard-shifts/${sched.id}`, { gateNodeId: w.gate2, version: 9 });
+    const sched = (await GuardShift.findOne({
+      where: { societyId: w.sid, guardUserId: guard2.id, status: 'SCHEDULED' },
+    }))!;
+    const stale = await admin('patch', `/security/guard-shifts/${sched.id}`, {
+      gateNodeId: w.gate2,
+      version: 9,
+    });
     expect([stale.status, stale.body.code]).toEqual([409, 'STALE_VERSION']);
-    const moved = await admin('patch', `/security/guard-shifts/${sched.id}`, { gateNodeId: w.gate2, version: sched.version });
+    const moved = await admin('patch', `/security/guard-shifts/${sched.id}`, {
+      gateNodeId: w.gate2,
+      version: sched.version,
+    });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
     expect(moved.body.data.gate).toEqual({ id: w.gate2, name: 'Gate 2' });
-    const cancel = await admin('post', `/security/guard-shifts/${sched.id}/cancel`, { reason: 'Leave', version: moved.body.data.version });
+    const cancel = await admin('post', `/security/guard-shifts/${sched.id}/cancel`, {
+      reason: 'Leave',
+      version: moved.body.data.version,
+    });
     expect(cancel.body.data).toMatchObject({ status: 'CANCELLED', cancelReason: 'Leave' });
-    const cancel2 = await admin('post', `/security/guard-shifts/${sched.id}/cancel`, { reason: 'Leave', version: cancel.body.data.version });
+    const cancel2 = await admin('post', `/security/guard-shifts/${sched.id}/cancel`, {
+      reason: 'Leave',
+      version: cancel.body.data.version,
+    });
     expect([cancel2.status, cancel2.body.code]).toEqual([409, 'INVALID_STATE']);
 
     const onDuty = await shiftRow({ status: 'ON_DUTY', startedAt: now(), startDeviceId: w.device.id });
-    const end = await admin('post', `/security/guard-shifts/${onDuty.id}/end`, { reason: 'Left early', version: 1 });
+    const end = await admin('post', `/security/guard-shifts/${onDuty.id}/end`, {
+      reason: 'Left early',
+      version: 1,
+    });
     expect(end.status, JSON.stringify(end.body)).toBe(200);
     expect(end.body.data).toMatchObject({ status: 'ENDED', endReason: 'ADMIN' });
   });
 
   it('BR-17-12 shift-watch: TIMEOUT after 14 hours, MISSED 60 minutes after the planned start (gate.shift_missed)', async () => {
-    const long = await shiftRow({ status: 'ON_DUTY', startedAt: new Date(now().getTime() - 15 * 60 * MIN), startDeviceId: w.device.id });
+    const long = await shiftRow({
+      status: 'ON_DUTY',
+      startedAt: new Date(now().getTime() - 15 * 60 * MIN),
+      startDeviceId: w.device.id,
+    });
     const late = await shiftRow({
       status: 'SCHEDULED',
       plannedStart: new Date(now().getTime() - 90 * MIN),
@@ -302,7 +430,11 @@ describe('17.1 admin shift actions, jobs and isolation', () => {
     });
     const r = await runShiftWatch();
     expect(r).toEqual({ timedOut: 1, missed: 1 });
-    expect(await GuardShift.findByPk(long.id)).toMatchObject({ status: 'ENDED', endReason: 'TIMEOUT', handoverSnapshot: null });
+    expect(await GuardShift.findByPk(long.id)).toMatchObject({
+      status: 'ENDED',
+      endReason: 'TIMEOUT',
+      handoverSnapshot: null,
+    });
     expect(await GuardShift.findByPk(late.id)).toMatchObject({ status: 'MISSED' });
     expect(await notifiedUsers('gate.shift_missed')).toContain(w.adminId);
     expect(await runShiftWatch()).toEqual({ timedOut: 0, missed: 0 });
@@ -310,17 +442,24 @@ describe('17.1 admin shift actions, jobs and isolation', () => {
 
   it('device-offline-check alerts once for an ACTIVE device with a guard on duty and no heartbeat for 15 minutes', async () => {
     const d = await gateDeviceRow(w.sid, { name: 'Silent tablet' });
-    await GuardDevice.update({ lastSeenAt: new Date(now().getTime() - 20 * MIN) }, { where: { id: d.device.id } });
+    await GuardDevice.update(
+      { lastSeenAt: new Date(now().getTime() - 20 * MIN) },
+      { where: { id: d.device.id } },
+    );
     await shiftRow({ status: 'ON_DUTY', startedAt: now(), startDeviceId: d.device.id });
     expect(await runDeviceOfflineCheck()).toBe(1);
     expect((await GuardDevice.findByPk(d.device.id))!.offlineAlertedAt).not.toBeNull();
     expect(await notifiedUsers('gate.device_offline')).toContain(w.adminId);
     expect(await runDeviceOfflineCheck()).toBe(0);
     // a heartbeat clears the alert for the next outage
-    const hb = await gate('/gate/devices/heartbeat', { appVersion: '1.0.0', pendingQueueSize: 0 }, {
-      ...(await login(guard2, { app: 'GATE' })),
-      sa_gate_device: d.token,
-    });
+    const hb = await gate(
+      '/gate/devices/heartbeat',
+      { appVersion: '1.0.0', pendingQueueSize: 0 },
+      {
+        ...(await login(guard2, { app: 'GATE' })),
+        sa_gate_device: d.token,
+      },
+    );
     expect(hb.status).toBe(200);
     expect((await GuardDevice.findByPk(d.device.id))!.offlineAlertedAt).toBeNull();
   });

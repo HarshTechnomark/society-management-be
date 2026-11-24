@@ -42,7 +42,11 @@ async function may(societyId: number, job: keyof typeof JOB_TAG): Promise<boolea
 }
 
 /** BR-17-47 for one society: SCHEDULED rounds of its active plans starting in the next 24 hours; returns how many were new (reruns add none). */
-export async function scheduleSocietyRounds(societyId: number, plans: PatrolPlan[], at = now()): Promise<number> {
+export async function scheduleSocietyRounds(
+  societyId: number,
+  plans: PatrolPlan[],
+  at = now(),
+): Promise<number> {
   const want = plannedRounds(plans, at);
   if (!want.length) return 0;
   const before = await PatrolRound.count({ where: { societyId } });

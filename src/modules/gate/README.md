@@ -106,6 +106,8 @@ The module 17 admin screens were built from the spec; these shapes are fixed:
 
 ### 17.1 devices, shifts and patrol (prefix `gate.devices`, `gate.shifts`, `gate.patrol`)
 
+**Done (17.1, branch `tmp/17-1b-be`).** Routes, jobs (`gate.patrol.jobs.ts`), `PATROL_SCAN` handler, seeder `devices-shifts-patrol` (`gate.patrol.seed.ts`: roster of the next 3 days and the rounds of the next 24 hours on top of the foundation demo). Tests: `gate.devices.test.ts`, `gate.shifts.test.ts`, `gate.patrol.test.ts`. `GET /security/patrol-rounds` answers `data: { items, compliance }` with top-level `pagination`.
+
 Spec 8.3, 8.4, 8.6, 8.13; BR-17-1 to 13, 46 to 50; 6.4 to 6.6. Routes:
 
 - Gate: `POST /gate/devices/pair` (no session, no society; rate limit 10 / 15 min / IP; sets the `sa_gate_device` cookie, BR-17-4), `POST /gate/devices/heartbeat`,

@@ -113,12 +113,20 @@ describe('17.1 checkpoints and plans (8.6.2, 8.6.3, BR-17-46)', () => {
     );
     expect(oneCoord.status).toBe(400);
 
-    const list = await admin('get', '/security/patrol-checkpoints', undefined, { query: { q: 'Checkpoint 1' } });
+    const list = await admin('get', '/security/patrol-checkpoints', undefined, {
+      query: { q: 'Checkpoint 1' },
+    });
     expect(list.status).toBe(200);
-    expect(list.body.data.map((c: { name: string }) => c.name).sort()).toEqual(['Checkpoint 1', 'Checkpoint 10']);
+    expect(list.body.data.map((c: { name: string }) => c.name).sort()).toEqual([
+      'Checkpoint 1',
+      'Checkpoint 10',
+    ]);
     expect(list.body.pagination.total).toBe(2);
 
-    const stale = await admin('patch', `/security/patrol-checkpoints/${cps[1]!.id}`, { instructions: 'Check the lock', version: 9 });
+    const stale = await admin('patch', `/security/patrol-checkpoints/${cps[1]!.id}`, {
+      instructions: 'Check the lock',
+      version: 9,
+    });
     expect([stale.status, stale.body.code]).toEqual([409, 'STALE_VERSION']);
     const edit = await admin('patch', `/security/patrol-checkpoints/${cps[1]!.id}`, {
       instructions: 'Check the lock',
@@ -126,9 +134,14 @@ describe('17.1 checkpoints and plans (8.6.2, 8.6.3, BR-17-46)', () => {
     });
     expect(edit.status, JSON.stringify(edit.body)).toBe(200);
     expect(edit.body.data).toMatchObject({ instructions: 'Check the lock', version: 2 });
-    const clash = await admin('patch', `/security/patrol-checkpoints/${cps[1]!.id}`, { name: 'Checkpoint 3', version: 2 });
+    const clash = await admin('patch', `/security/patrol-checkpoints/${cps[1]!.id}`, {
+      name: 'Checkpoint 3',
+      version: 2,
+    });
     expect([clash.status, clash.body.code]).toEqual([409, 'CHECKPOINT_NAME_TAKEN']);
-    const rot = await admin('post', `/security/patrol-checkpoints/${cps[1]!.id}/rotate-token`, { version: 2 });
+    const rot = await admin('post', `/security/patrol-checkpoints/${cps[1]!.id}/rotate-token`, {
+      version: 2,
+    });
     expect(rot.status).toBe(200);
     expect(rot.body.data.scanToken).not.toBe(cps[1]!.scanToken);
     expect(rot.body.data.tokenRotatedAt).toBeTruthy();
@@ -159,7 +172,10 @@ describe('17.1 checkpoints and plans (8.6.2, 8.6.3, BR-17-46)', () => {
       version: 0,
     });
     expect([inactive.status, inactive.body.code]).toEqual([422, 'CHECKPOINT_NOT_ACTIVE']);
-    const reserved = await admin('put', '/security/patrol-plans', { plans: [{ ...plan, key: 'adhoc' }], version: 0 });
+    const reserved = await admin('put', '/security/patrol-plans', {
+      plans: [{ ...plan, key: 'adhoc' }],
+      version: 0,
+    });
     expect(reserved.status).toBe(400);
     const saved = await admin('put', '/security/patrol-plans', { plans: [plan], version: 0 });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
@@ -171,12 +187,18 @@ describe('17.1 checkpoints and plans (8.6.2, 8.6.3, BR-17-46)', () => {
     expect((await admin('get', '/security/patrol-plans')).body.data.version).toBe(planVersion);
     expect(await AuditLog.count({ where: { action: 'gate.patrol_plan.updated' } })).toBe(1);
 
-    const inUse = await admin('post', `/security/patrol-checkpoints/${cps[0]!.id}/archive`, { version: cps[0]!.version });
+    const inUse = await admin('post', `/security/patrol-checkpoints/${cps[0]!.id}/archive`, {
+      version: cps[0]!.version,
+    });
     expect([inUse.status, inUse.body.code]).toEqual([409, 'CHECKPOINT_IN_USE']);
-    const arch = await admin('post', `/security/patrol-checkpoints/${cps[9]!.id}/archive`, { version: cps[9]!.version });
+    const arch = await admin('post', `/security/patrol-checkpoints/${cps[9]!.id}/archive`, {
+      version: cps[9]!.version,
+    });
     expect(arch.status).toBe(200);
     expect(arch.body.data).toMatchObject({ status: 'ARCHIVED' });
-    const again = await admin('post', `/security/patrol-checkpoints/${cps[9]!.id}/archive`, { version: arch.body.data.version });
+    const again = await admin('post', `/security/patrol-checkpoints/${cps[9]!.id}/archive`, {
+      version: arch.body.data.version,
+    });
     expect([again.status, again.body.code]).toEqual([409, 'INVALID_STATE']);
     // the name of an archived checkpoint is free again
     const reuse = await admin(
@@ -191,7 +213,10 @@ describe('17.1 checkpoints and plans (8.6.2, 8.6.3, BR-17-46)', () => {
   it('BR-17-47 patrol-schedule creates the rounds of the next 24 hours once', async () => {
     expect(await runPatrolSchedule()).toBe(2); // 10:30 and 14:00 today (tomorrow 10:30 is more than 24 hours ahead)
     expect(await runPatrolSchedule()).toBe(0);
-    const rows = await PatrolRound.findAll({ where: { societyId: w.sid }, order: [['scheduledStart', 'ASC']] });
+    const rows = await PatrolRound.findAll({
+      where: { societyId: w.sid },
+      order: [['scheduledStart', 'ASC']],
+    });
     expect(rows.map(r => [r.planKey, r.status, r.expectedCount, r.ordered])).toEqual([
       ['day-round', 'SCHEDULED', 8, true],
       ['day-round', 'SCHEDULED', 8, true],
@@ -229,7 +254,11 @@ describe('17.1 gate patrol (8.6.1, BR-17-48 to 50)', () => {
   it('T17-22 scans: 120 m away is stored invalid TOO_FAR; not in round 422; unknown or archived token 422; duplicates; incident; photo', async () => {
     const far = await scan(round1, 0, { latitude: LAT + 0.00108, longitude: LNG, accuracyMeters: 10 });
     expect(far.status, JSON.stringify(far.body)).toBe(201);
-    expect(far.body.data.scan).toMatchObject({ checkpointId: cps[0]!.id, isValid: false, invalidReason: 'TOO_FAR' });
+    expect(far.body.data.scan).toMatchObject({
+      checkpointId: cps[0]!.id,
+      isValid: false,
+      invalidReason: 'TOO_FAR',
+    });
     expect(far.body.data.scan.distanceMeters).toBeGreaterThanOrEqual(115);
     expect(far.body.data.scan.distanceMeters).toBeLessThanOrEqual(125);
     expect(far.body.data.round).toMatchObject({ status: 'IN_PROGRESS', validScanCount: 0, expectedCount: 8 });
@@ -249,7 +278,11 @@ describe('17.1 gate patrol (8.6.1, BR-17-48 to 50)', () => {
     // device clock 10 minutes slow: the receive time is used (inside the window, so still valid)
     const skew = await scan(round1, 2, { scannedAt: new Date(now().getTime() - 10 * MIN).toISOString() });
     expect(skew.body.data.scan).toMatchObject({ isValid: true, invalidReason: null });
-    const leak = await scan(round1, 3, { observation: 'WATER_LEAK', note: 'Pipe dripping', createIncident: true });
+    const leak = await scan(round1, 3, {
+      observation: 'WATER_LEAK',
+      note: 'Pipe dripping',
+      createIncident: true,
+    });
     expect(leak.status, JSON.stringify(leak.body)).toBe(201);
     expect(leak.body.data.incidentId).toBeTruthy();
     expect(await SecurityIncident.findByPk(leak.body.data.incidentId)).toMatchObject({
@@ -316,9 +349,17 @@ describe('17.1 gate patrol (8.6.1, BR-17-48 to 50)', () => {
     const list = await admin('get', '/security/patrol-rounds');
     expect(list.status, JSON.stringify(list.body)).toBe(200);
     expect(list.body.data.items.map((x: { id: number }) => x.id)).toEqual([round2, round1]);
-    expect(list.body.data.compliance).toEqual({ rounds: 1, completed: 0, partial: 1, missed: 0, scanPct: 75 });
+    expect(list.body.data.compliance).toEqual({
+      rounds: 1,
+      completed: 0,
+      partial: 1,
+      missed: 0,
+      scanPct: 75,
+    });
     expect(list.body.pagination.total).toBe(2);
-    const partial = await admin('get', '/security/patrol-rounds', undefined, { query: { status: 'PARTIAL' } });
+    const partial = await admin('get', '/security/patrol-rounds', undefined, {
+      query: { status: 'PARTIAL' },
+    });
     expect(partial.body.data.items).toHaveLength(1);
     const wide = await admin('get', '/security/patrol-rounds', undefined, {
       query: { from: '2026-09-01T00:00:00Z', to: '2026-11-01T00:00:00Z' },
@@ -335,8 +376,12 @@ describe('17.1 gate patrol (8.6.1, BR-17-48 to 50)', () => {
       isValid: false,
       invalidReason: 'TOO_FAR',
     });
-    expect(d.body.data.scans.find((s: { checkpointId: number }) => s.checkpointId === cps[4]!.id).photoUrl).toBeTruthy();
-    expect(d.body.data.scans.find((s: { checkpointId: number }) => s.checkpointId === cps[3]!.id)).toMatchObject({
+    expect(
+      d.body.data.scans.find((s: { checkpointId: number }) => s.checkpointId === cps[4]!.id).photoUrl,
+    ).toBeTruthy();
+    expect(
+      d.body.data.scans.find((s: { checkpointId: number }) => s.checkpointId === cps[3]!.id),
+    ).toMatchObject({
       observation: 'WATER_LEAK',
       note: 'Pipe dripping',
     });
@@ -345,12 +390,24 @@ describe('17.1 gate patrol (8.6.1, BR-17-48 to 50)', () => {
   });
 
   it('ad hoc round: 201 IN_PROGRESS over the chosen checkpoints, completes when all are scanned; inactive id 422', async () => {
-    const bad = await gate('post', '/gate/patrol/rounds', { clientEventId: ceid(), checkpointIds: [cps[9]!.id] }, idem());
+    const bad = await gate(
+      'post',
+      '/gate/patrol/rounds',
+      { clientEventId: ceid(), checkpointIds: [cps[9]!.id] },
+      idem(),
+    );
     expect([bad.status, bad.body.code]).toEqual([422, 'CHECKPOINT_NOT_ACTIVE']);
-    const r = await gate('post', '/gate/patrol/rounds', { clientEventId: ceid(), checkpointIds: [cps[8]!.id, cps[6]!.id] }, idem());
+    const r = await gate(
+      'post',
+      '/gate/patrol/rounds',
+      { clientEventId: ceid(), checkpointIds: [cps[8]!.id, cps[6]!.id] },
+      idem(),
+    );
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body.data).toMatchObject({ planKey: 'adhoc', status: 'IN_PROGRESS', expectedCount: 2 });
-    expect(new Date(r.body.data.windowEnd).getTime() - new Date(r.body.data.scheduledStart).getTime()).toBe(60 * MIN);
+    expect(new Date(r.body.data.windowEnd).getTime() - new Date(r.body.data.scheduledStart).getTime()).toBe(
+      60 * MIN,
+    );
     expect(r.body.data.checkpoints.map((c: { id: number }) => c.id)).toEqual([cps[8]!.id, cps[6]!.id]);
     await scan(r.body.data.id, 8);
     const last = await gate('post', '/gate/patrol/scans', {
@@ -448,13 +505,18 @@ describe('17.1 gate patrol (8.6.1, BR-17-48 to 50)', () => {
     const b = await sequelize.transaction(t => applyGateEvent(w.guard, w.site, event, t));
     expect(b).toMatchObject({ status: 'DUPLICATE', entityId: a.entityId });
     const bad = await sequelize.transaction(t =>
-      applyGateEvent(w.guard, w.site, { ...event, clientEventId: ceid(), payload: { ...event.payload, method: 'XX' } }, t),
+      applyGateEvent(
+        w.guard,
+        w.site,
+        { ...event, clientEventId: ceid(), payload: { ...event.payload, method: 'XX' } },
+        t,
+      ),
     );
     expect(bad).toMatchObject({ status: 'REJECTED', code: 'VALIDATION_FAILED' });
     expect(await PatrolRound.findByPk(round2)).toMatchObject({ status: 'IN_PROGRESS', validScanCount: 1 });
-    expect((await PatrolScan.findOne({ where: { clientEventId: event.clientEventId } }))!.scannedAt.toISOString()).toBe(
-      recorded,
-    );
+    expect(
+      (await PatrolScan.findOne({ where: { clientEventId: event.clientEventId } }))!.scannedAt.toISOString(),
+    ).toBe(recorded);
 
     // tomorrow's rounds, then the 10:30 one closes with no scan at all
     expect(await runPatrolSchedule()).toBe(2);
@@ -462,7 +524,9 @@ describe('17.1 gate patrol (8.6.1, BR-17-48 to 50)', () => {
     // the 14:00 round (PARTIAL), tomorrow's 10:30 round (MISSED), the open ad hoc round and the other society's ad hoc round
     expect(await runPatrolClose()).toBe(4);
     expect(await PatrolRound.findByPk(round2)).toMatchObject({ status: 'PARTIAL' });
-    const missed = await PatrolRound.findOne({ where: { societyId: w.sid, planKey: 'day-round', status: 'MISSED' } });
+    const missed = await PatrolRound.findOne({
+      where: { societyId: w.sid, planKey: 'day-round', status: 'MISSED' },
+    });
     expect(missed!.missedCheckpointIds).toHaveLength(8);
   });
 });
@@ -474,7 +538,12 @@ describe('17.1 patrol plan gate (T17-23)', () => {
     const s = await gateWorld('STANDARD');
     const a = as(await login(s.adminUser));
     const g = { ...(await login(s.guardUser, { app: 'GATE' })), sa_gate_device: s.deviceToken };
-    const cp = await a('post', '/security/patrol-checkpoints', { locationNodeId: s.gate1, name: 'Gate' }, { headers: idem() });
+    const cp = await a(
+      'post',
+      '/security/patrol-checkpoints',
+      { locationNodeId: s.gate1, name: 'Gate' },
+      { headers: idem() },
+    );
     expect([cp.status, cp.body.code]).toEqual([402, 'FEATURE_NOT_IN_PLAN']);
     const plans = await a('put', '/security/patrol-plans', { plans: [], version: 0 });
     expect([plans.status, plans.body.code]).toEqual([402, 'FEATURE_NOT_IN_PLAN']);

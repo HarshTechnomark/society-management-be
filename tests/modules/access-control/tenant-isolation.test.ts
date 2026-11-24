@@ -519,6 +519,22 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/notices/:id/acknowledge',
       'GET /me/notices/:id/attachments/:fileId/download-url',
       'POST /notifications/:id/read',
+      // module 17 (17.1): another society's device, shift, checkpoint or round id is 404 DEVICE_NOT_FOUND / SHIFT_NOT_FOUND / CHECKPOINT_NOT_FOUND /
+      // ROUND_NOT_FOUND on every route, the /gate routes included; another society's device cookie is 401 DEVICE_NOT_PAIRED (tests/modules/gate/
+      // gate.devices.test.ts "T17-16 device middleware", gate.shifts.test.ts "T17-32 another society shift id", gate.patrol.test.ts "T17-32 another society ids")
+      'PATCH /security/guard-devices/:id',
+      'POST /security/guard-devices/:id/pairing-code',
+      'POST /security/guard-devices/:id/reset-pin',
+      'POST /security/guard-devices/:id/revoke',
+      'PATCH /security/guard-shifts/:id',
+      'POST /security/guard-shifts/:id/cancel',
+      'POST /security/guard-shifts/:id/end',
+      'POST /gate/shift/handovers/:shiftId/acknowledge',
+      'PATCH /security/patrol-checkpoints/:id',
+      'POST /security/patrol-checkpoints/:id/archive',
+      'POST /security/patrol-checkpoints/:id/rotate-token',
+      'GET /security/patrol-rounds/:id',
+      'POST /gate/patrol/rounds/:id/start',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

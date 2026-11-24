@@ -94,7 +94,9 @@ export async function seedDevicesShiftsPatrol(): Promise<{ created: string[]; sk
   else report.skipped.push('roster of the next 3 days already there');
 
   // ---- the SCHEDULED rounds of the next 24 hours
-  const setting = await SocietySetting.findOne({ where: { societyId: sid, settingKey: SETTING.patrolPlans } });
+  const setting = await SocietySetting.findOne({
+    where: { societyId: sid, settingKey: SETTING.patrolPlans },
+  });
   const plans = (setting?.valueJson as PatrolPlan[] | null) ?? [];
   const rounds = plans.length ? await scheduleSocietyRounds(sid, plans, at) : 0;
   if (rounds) report.created.push(`${rounds} scheduled patrol rounds (next 24 hours)`);
