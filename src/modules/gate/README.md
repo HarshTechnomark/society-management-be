@@ -154,6 +154,7 @@ Spec 8.10, 8.11, 8.7.4 resident and admin rows; BR-17-19, 27 to 30, 52, 59. Rout
   (`allowHandover`, `returnDelivery`), `blacklist_entries` (CRUD: BR-17-52, `staff.onBlacklistChanged` for mobile entries, realtime `gate.blacklist.changed`).
 - Replaces in `gate.public.ts`: `gateReports.visitorLog`, `gateStats.daily`, `visitorEntries.decideFromChannel` (module 16 WhatsApp replies).
 - [x] Admin half done (`gate.admin.*`). Added `GET /visitors/entries/:id/mobile` → `{ mobile }` (`security.visitors.view` + `residents.contacts.view`, noSupportAccess, audit `gate.visitor_entry.mobile_revealed`): list and detail always carry `visitor.mobileMasked` only (spec 11.1); the CSV keeps the full Mobile column for `residents.contacts.view` (8.11.2, audited by `.exported`).
+- [x] Resident half done (`gate.me.{routes,service,validation,channel}.ts`; tests `gate.me.test.ts`, `gate.me.guards.test.ts`). It reuses `passView`, `canSeeMobiles`, `pagination`, `photoUrl`, `resolveRange` and the `idParam`, `many`, `page`, `limit`, `sortOrder`, `text`, `version`, `dateish`, `passBodyShape`, `passBodyRules` schemas from the admin half.
 
 ### 17.4 SOS, incidents, access cards, key register, jobs, realtime, notifications (prefix `gate.sos`, `gate.incidents`, `gate.cards`, `gate.keys`, `gate.jobs.part4`)
 
