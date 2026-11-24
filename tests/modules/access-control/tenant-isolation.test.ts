@@ -519,6 +519,17 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/notices/:id/acknowledge',
       'GET /me/notices/:id/attachments/:fileId/download-url',
       'POST /notifications/:id/read',
+      // module 17.2: another society's entry or delivery id is 404 VISITOR_ENTRY_NOT_FOUND / DELIVERY_NOT_FOUND on every gate route
+      // (tests/modules/gate/gate.bootstrap.events.test.ts, "tenant isolation of the 17.2 gate id routes")
+      'GET /gate/visitors/entries/:id',
+      'POST /gate/visitors/entries/:id/resend',
+      'POST /gate/visitors/entries/:id/record-decision',
+      'POST /gate/visitors/entries/:id/cancel',
+      'POST /gate/visitors/entries/:id/check-in',
+      'POST /gate/visitors/entries/:id/exit',
+      'POST /gate/visitors/entries/:id/photo',
+      'POST /gate/deliveries/:id/collect',
+      'POST /gate/deliveries/:id/return',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

@@ -10,6 +10,7 @@ import { admitPass } from './gate.passes.core';
 import { isDeferred, notFound } from './gate.shared';
 import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
+import { gateVisitorEventHandlers as gv } from './gate.gatevisitors.events';
 import {
   cancelEntry,
   checkInEntry,
@@ -131,6 +132,16 @@ export function registerFoundationEventHandlers(): void {
     const r = await resolveSos(ctx, e.targetId, p(e), t);
     return { entityType: ENTITY.sos, entityId: r.id };
   });
+  // 17.2: the visitor, pass and delivery events validate their payload with the online route's Zod schema (replace the handlers above)
+  registerGateEventHandler('VISITOR_ENTRY_CREATE', gv.VISITOR_ENTRY_CREATE);
+  registerGateEventHandler('VISITOR_ENTRY_DECISION', gv.VISITOR_ENTRY_DECISION);
+  registerGateEventHandler('VISITOR_ENTRY_CHECK_IN', gv.VISITOR_ENTRY_CHECK_IN);
+  registerGateEventHandler('VISITOR_ENTRY_EXIT', gv.VISITOR_ENTRY_EXIT);
+  registerGateEventHandler('VISITOR_ENTRY_CANCEL', gv.VISITOR_ENTRY_CANCEL);
+  registerGateEventHandler('PASS_ADMIT', gv.PASS_ADMIT);
+  registerGateEventHandler('DELIVERY_RECEIVE', gv.DELIVERY_RECEIVE);
+  registerGateEventHandler('DELIVERY_COLLECT', gv.DELIVERY_COLLECT);
+  registerGateEventHandler('DELIVERY_RETURN', gv.DELIVERY_RETURN);
 }
 
 /**
