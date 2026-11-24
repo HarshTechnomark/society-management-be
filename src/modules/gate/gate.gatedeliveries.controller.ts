@@ -13,7 +13,6 @@ import { gateTx } from './gate.shared';
  * collection code (BR-17-35) commits the attempt counter and then answers 422 `DELIVERY_CODE_INVALID` / 429 `DELIVERY_CODE_LOCKED`.
  */
 const h = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler => asyncHandler(fn);
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const v = (req: Request) => req.valid as { params: any; query: any; body: any };
 
 export const gateDeliveriesController = {

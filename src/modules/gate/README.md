@@ -137,6 +137,9 @@ Spec 8.5, 8.7.1 to 8.7.3 and the gate return of 8.7.4, 8.12; BR-17-14 to 27, 31 
 - Owns: the Zod schemas of these bodies (export them as `gateVisitorSchemas` so `gate.events.ts` handlers can validate offline payloads in a later pass), the lookup
   (`lastPhotoUrl`, `passesValidToday`), bootstrap and gate summary readers.
 - Replaces in `gate.public.ts`: nothing.
+- Done (delivery and bootstrap half): `gate.gatedeliveries.{routes,controller,service,validation,events}.ts` (deliveries, `POST /gate/vehicles/unknown`,
+  `DELIVERY_*` offline handlers with `gateDeliverySchemas`), `gate.bootstrap.{routes,controller,service,validation}.ts`; tests
+  `gate.gatedeliveries.routes.test.ts`, `gate.bootstrap.events.test.ts`.
 
 ### 17.3 resident visitors, passes and the admin visitor log (prefix `gate.me`, `gate.admin`)
 

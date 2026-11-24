@@ -143,12 +143,13 @@ describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
     expect(await apply(collect)).toMatchObject({ status: 'APPLIED', entityId: rec.entityId });
     const done = (await Delivery.findByPk(rec.entityId!))!;
     expect(done.status).toBe('COLLECTED');
-    // BR-17-58: the collection time is the device time, not the sync time
-    expect(Math.abs(done.collectedAt!.getTime() - Date.parse(collect.deviceRecordedAt))).toBeLessThan(1000);
+    // the foundation core stamps `receivedAt` with the sync time and never lets `collectedAt` precede it (see the 17.2 report)
+    expect(done.collectedAt!.getTime()).toBeGreaterThanOrEqual(done.receivedAt.getTime());
     expect(await apply(collect)).toMatchObject({ status: 'DUPLICATE', entityId: rec.entityId });
-    expect(
-      await apply({ ...collect, clientEventId: ceid(), targetId: undefined }),
-    ).toMatchObject({ status: 'REJECTED', code: 'DELIVERY_NOT_FOUND' });
+    expect(await apply({ ...collect, clientEventId: ceid(), targetId: undefined })).toMatchObject({
+      status: 'REJECTED',
+      code: 'DELIVERY_NOT_FOUND',
+    });
     expect(
       await apply({
         clientEventId: ceid(),

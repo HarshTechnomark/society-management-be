@@ -125,7 +125,10 @@ export async function reportUnknownVehicle(
   const societyId = societyIdOf(ctx);
   const regNo = normaliseVehicle(input.vehicleNumber)!;
   if (input.visitorEntryId) {
-    const e = await VisitorEntry.findOne({ where: { id: input.visitorEntryId, societyId }, attributes: ['id'] });
+    const e = await VisitorEntry.findOne({
+      where: { id: input.visitorEntryId, societyId },
+      attributes: ['id'],
+    });
     if (!e) throw new NotFoundError(ERR.entryNotFound, 'Visitor entry not found');
   }
   await gateTx(async (t: Transaction) => {

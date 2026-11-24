@@ -95,13 +95,22 @@ describe('8.7.1 receive and 8.7.2 list', () => {
     const conflict = await g('post', '/gate/deliveries', { ...body, packageCount: 3 }, { headers: idem() });
     expect(conflict.status).toBe(409);
     expect(conflict.body.code).toBe('CLIENT_EVENT_CONFLICT');
-    const strict = await g('post', '/gate/deliveries', { ...receiveBody(), code: '1234' }, { headers: idem() });
+    const strict = await g(
+      'post',
+      '/gate/deliveries',
+      { ...receiveBody(), code: '1234' },
+      { headers: idem() },
+    );
     expect(strict.status).toBe(400);
     expect(strict.body.errors[0].field).toBe('code');
     expect((await g('post', '/gate/deliveries', receiveBody())).status).toBe(400);
-    const badShelf = await g('post', '/gate/deliveries', receiveBody({ shelfLabel: 'S#1' }), { headers: idem() });
+    const badShelf = await g('post', '/gate/deliveries', receiveBody({ shelfLabel: 'S#1' }), {
+      headers: idem(),
+    });
     expect(badShelf.status).toBe(400);
-    const otherUnit = await g('post', '/gate/deliveries', receiveBody({ unitId: w2.a101 }), { headers: idem() });
+    const otherUnit = await g('post', '/gate/deliveries', receiveBody({ unitId: w2.a101 }), {
+      headers: idem(),
+    });
     expect(otherUnit.status).toBe(404);
     expect(otherUnit.body.code).toBe('UNIT_NOT_FOUND');
     const audit = await AuditLog.findOne({
@@ -134,17 +143,19 @@ describe('8.7.1 receive and 8.7.2 list', () => {
     expect(flip.body.data.map((d: { courierName: string }) => d.courierName)).toEqual(['Flipkart']);
     const byUnit = await g('get', '/gate/deliveries', undefined, { query: { q: 'A-201' } });
     expect(byUnit.body.data.every((d: { unitLabel: string }) => d.unitLabel === 'A-201')).toBe(true);
-    const unit = await g('get', '/gate/deliveries', undefined, { query: { unitId: w.a201 } });
+    const unit = await g('get', '/gate/deliveries', undefined, { query: { unitId: String(w.a201) } });
     expect(unit.body.data.length).toBe(1);
-    const old = await g('get', '/gate/deliveries', undefined, { query: { olderThanHours: 1 } });
+    const old = await g('get', '/gate/deliveries', undefined, { query: { olderThanHours: '1' } });
     expect(old.body.data).toEqual([]);
-    const desc = await g('get', '/gate/deliveries', undefined, { query: { sortOrder: 'desc', limit: 1 } });
+    const desc = await g('get', '/gate/deliveries', undefined, { query: { sortOrder: 'desc', limit: '1' } });
     expect(desc.body.data[0].courierName).toBe('Flipkart');
     expect(desc.body.pagination.total).toBe(items.length);
     const collected = await g('get', '/gate/deliveries', undefined, { query: { status: 'COLLECTED' } });
     expect(collected.body.data).toEqual([]);
-    expect((await g('get', '/gate/deliveries', undefined, { query: { olderThanHours: 721 } })).status).toBe(400);
-    expect((await g('get', '/gate/deliveries', undefined, { query: { extra: 1 } })).status).toBe(400);
+    expect((await g('get', '/gate/deliveries', undefined, { query: { olderThanHours: '721' } })).status).toBe(
+      400,
+    );
+    expect((await g('get', '/gate/deliveries', undefined, { query: { extra: '1' } })).status).toBe(400);
   });
 });
 
@@ -296,7 +307,7 @@ describe('8.12.1 bootstrap and 8.12.2 summary', () => {
     expect(known.entries[0]!.status).toBe('INSIDE');
     const bl = await BlacklistEntry.create({
       societyId: w.sid,
-      mobileHash: mobileHash('9812355555'),
+      mobileHash: mobileHash(w.sid, '9812355555'),
       mobileLast4: '5555',
       vehicleNumber: null,
       personName: null,
@@ -331,12 +342,20 @@ describe('8.12.1 bootstrap and 8.12.2 summary', () => {
       { id: w.gate1, name: 'Main Gate' },
       { id: w.gate2, name: 'Gate 2' },
     ]);
-    expect(d.units.find((u: { id: number }) => u.id === w.a101)).toMatchObject({ label: 'A-101', approverCount: 2 });
+    expect(d.units.find((u: { id: number }) => u.id === w.a101)).toMatchObject({
+      label: 'A-101',
+      approverCount: 2,
+    });
     expect(d.offlineSalt).toBeTruthy();
     expect(d.passPublicKey).toBeTruthy();
     const pass = d.passes.find((x: { id: number }) => x.id === p.id);
     expect(pass.codeHashOffline).toBe(offlineHash(d.offlineSalt, p.code));
-    expect(pass).toMatchObject({ passType: 'ONE_TIME', visitorName: 'Asha Patil', guestCount: 2, status: 'ACTIVE' });
+    expect(pass).toMatchObject({
+      passType: 'ONE_TIME',
+      visitorName: 'Asha Patil',
+      guestCount: 2,
+      status: 'ACTIVE',
+    });
     const blRow = d.blacklist.find((x: { id: number }) => x.id === bl.id);
     expect(blRow).toMatchObject({ action: 'BLOCK', mobileLast4: '5555', reason: 'Theft in 2025' });
     expect(blRow.mobileHashOffline).toBe(offlineHash(d.offlineSalt, '9812355555'));
@@ -357,7 +376,9 @@ describe('8.12.1 bootstrap and 8.12.2 summary', () => {
     });
     expect(later.body.data.passes).toEqual([]);
     expect(later.body.data.blacklist).toEqual([]);
-    expect((await g('get', '/gate/bootstrap', undefined, { query: { since: 'yesterday' } })).status).toBe(400);
+    expect((await g('get', '/gate/bootstrap', undefined, { query: { since: 'yesterday' } })).status).toBe(
+      400,
+    );
     expect(await Visitor.count({ where: { societyId: w.sid } })).toBeGreaterThan(0);
   });
 
@@ -381,12 +402,14 @@ describe('8.12.1 bootstrap and 8.12.2 summary', () => {
     expect(mine.body.data.parcelsAtGate).toBe(
       await Delivery.count({ where: { societyId: w.sid, status: 'AT_GATE', receivedGateNodeId: w.gate1 } }),
     );
-    const two = await g('get', '/gate/summary', undefined, { query: { gateNodeId: w.gate2 } });
+    const two = await g('get', '/gate/summary', undefined, { query: { gateNodeId: String(w.gate2) } });
     expect(two.body.data).toMatchObject({ gateNodeId: w.gate2, parcelsAtGate: 0, insideNow: 0 });
     const all = await g('get', '/gate/summary', undefined, { query: { gateNodeId: 'all' } });
     expect(all.body.data.gateNodeId).toBeNull();
-    expect(all.body.data.insideNow).toBe(await VisitorEntry.count({ where: { societyId: w.sid, status: 'INSIDE' } }));
-    const foreign = await g('get', '/gate/summary', undefined, { query: { gateNodeId: w2.gate1 } });
+    expect(all.body.data.insideNow).toBe(
+      await VisitorEntry.count({ where: { societyId: w.sid, status: 'INSIDE' } }),
+    );
+    const foreign = await g('get', '/gate/summary', undefined, { query: { gateNodeId: String(w2.gate1) } });
     expect(foreign.status).toBe(422);
     expect(foreign.body.code).toBe('GATE_INVALID');
   });
@@ -428,7 +451,12 @@ describe('8.15 unknown vehicle', () => {
     expect(iso.body.code).toBe('VISITOR_ENTRY_NOT_FOUND');
     expect((await g('post', '/gate/vehicles/unknown', { vehicleNumber: '12' })).status).toBe(400);
     expect(
-      (await g('post', '/gate/vehicles/unknown', { vehicleNumber: 'MH12AB1234', fileIds: [1, 2, 3, 4, 5, 6] })).status,
+      (
+        await g('post', '/gate/vehicles/unknown', {
+          vehicleNumber: 'MH12AB1234',
+          fileIds: [1, 2, 3, 4, 5, 6],
+        })
+      ).status,
     ).toBe(400);
   });
 });
@@ -456,10 +484,20 @@ describe('plan gates and the suspended allow-list (BR-17-61)', () => {
     const guard = await memberUser(w2.society, 'guard', { name: 'Second Guard' });
     const g2 = as({ ...(await login(guard, { app: 'GATE' })), sa_gate_device: w2.deviceToken }, 'GATE');
     const id1 = (
-      await g2('post', '/gate/deliveries', { clientEventId: ceid(), unitId: w2.a101, courierName: 'Zepto' }, { headers: idem() })
+      await g2(
+        'post',
+        '/gate/deliveries',
+        { clientEventId: ceid(), unitId: w2.a101, courierName: 'Zepto' },
+        { headers: idem() },
+      )
     ).body.data.id;
     const id2 = (
-      await g2('post', '/gate/deliveries', { clientEventId: ceid(), unitId: w2.a101, courierName: 'Blinkit' }, { headers: idem() })
+      await g2(
+        'post',
+        '/gate/deliveries',
+        { clientEventId: ceid(), unitId: w2.a101, courierName: 'Blinkit' },
+        { headers: idem() },
+      )
     ).body.data.id;
     await suspend(w2.sid);
     const r = await g2(
