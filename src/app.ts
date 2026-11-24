@@ -68,6 +68,10 @@ import { gateVisitorRoutes } from './modules/gate/gate.gatevisitors.routes';
 import { gateDevicesRoutes } from './modules/gate/gate.devices.routes';
 import { gateShiftsRoutes } from './modules/gate/gate.shifts.routes';
 import { gatePatrolRoutes } from './modules/gate/gate.patrol.routes';
+import { gateSosRoutes } from './modules/gate/gate.sos.routes';
+import { gateIncidentRoutes } from './modules/gate/gate.incidents.routes';
+import { gateCardRoutes } from './modules/gate/gate.cards.routes';
+import { gateKeyRoutes } from './modules/gate/gate.keys.routes';
 import { requestMetrics } from './modules/platform-ops/platform-ops.metrics';
 import { platformIpAllowlist } from './modules/platform-ops/platform-ops.ip-allowlist';
 import './modules/auth/auth.templates';
@@ -205,6 +209,11 @@ export function createApp(): Express {
   api.use(gateDevicesRoutes); // module 17.1: guard devices (pair, heartbeat, admin)
   api.use(gateShiftsRoutes); // module 17.1: guard shifts (PIN login, handover, roster)
   api.use(gatePatrolRoutes); // module 17.1: patrol checkpoints, plans, rounds, scans
+  // module 17 (17.4): SOS, incidents, access cards, key register
+  api.use(gateSosRoutes);
+  api.use(gateIncidentRoutes);
+  api.use(gateCardRoutes);
+  api.use(gateKeyRoutes);
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 

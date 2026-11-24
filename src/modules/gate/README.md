@@ -173,6 +173,7 @@ Spec 8.8, 8.9, 8.14, 9.1 (the jobs not owned by 17.1), 10; BR-17-38 to 45, 51, 5
   `key-overdue`, `retention-purge`, `conflict-digest`. Event handlers `KEY_ISSUE`, `KEY_RETURN`.
 - Replaces in `gate.public.ts`: `gateReports.incidents`, the bodies of `onDepositPaid` / `onDepositRefunded` (`gate.cards.deposits.ts`), `accessCards.isUidInUse` is core already.
 - Owns the timeline readers of `/security/sos/:id` (audit rows) and the `sos.updated` payload shape of 8.8.3.
+- [x] Access cards, key register, jobs (`gate.cards*`, `gate.keys*`, `gate.jobs.part4*`): routes, `KEY_ISSUE`/`KEY_RETURN`, the 8 jobs, deposit callbacks; tests `gate.cards.routes`, `gate.keys.routes`, `gate.jobs.part4`. Gate routes check the permission before `gateDevice()` (403 before 401, so the permission matrix holds).
 
 ## Notes from the foundation tests
 

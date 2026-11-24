@@ -301,3 +301,23 @@ export async function gateDeviceRow(
   return { device, token };
 }
 let deviceSeq = 0;
+// ------------------------------------------------------------------ part 17.4: HTTP clients
+/** Signs a user of the world in (OTP only: guards and residents have no MFA) and returns the caller; `device` adds the paired-device cookie. */
+export async function gateClient(
+  w: GateWorld,
+  userId: number,
+  app: 'ADMIN' | 'RESIDENT' | 'GATE' = 'ADMIN',
+  o: { device?: boolean } = {},
+) {
+  const u = (await User.findByPk(userId))!;
+  const cookies = await login(
+    { id: u.id!, mobile: u.mobile!, email: null, totpSecret: null, recoveryCodes: [] },
+    { app, societyId: w.sid },
+  );
+  return as(o.device ? { ...cookies, sa_gate_device: w.deviceToken } : cookies, app);
+}
+/** A signed-in member of the world's society with a role (MFA handled by the helper). */
+export async function gateMember(w: GateWorld, roleKey: string, name = roleKey) {
+  const u = await memberUser(w.society, roleKey, { name });
+  return { user: u, c: as(await login(u, { societyId: w.sid })) };
+}

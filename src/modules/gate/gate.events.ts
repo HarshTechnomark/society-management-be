@@ -6,6 +6,7 @@ import type { Ctx } from '../../types/context';
 import { ENTITY, ERR, LIMITS, type GateEventType } from './gate.constants';
 import { collectDelivery, receiveDelivery, returnDelivery } from './gate.deliveries.core';
 import { createIncident } from './gate.incidents.core';
+import { keyIssueHandler, keyReturnHandler } from './gate.keys.service';
 import { admitPass } from './gate.passes.core';
 import { patrolScanEvent } from './gate.patrol.service';
 import { isDeferred, notFound } from './gate.shared';
@@ -144,6 +145,8 @@ export function registerFoundationEventHandlers(): void {
   registerGateEventHandler('DELIVERY_COLLECT', gv.DELIVERY_COLLECT);
   registerGateEventHandler('DELIVERY_RETURN', gv.DELIVERY_RETURN);
   registerGateEventHandler('PATROL_SCAN', patrolScanEvent); // 17.1
+  registerGateEventHandler('KEY_ISSUE', keyIssueHandler); // part 17.4
+  registerGateEventHandler('KEY_RETURN', keyReturnHandler); // part 17.4
 }
 
 /**

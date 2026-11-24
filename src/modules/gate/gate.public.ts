@@ -16,6 +16,8 @@ import { entitlements } from '../subscriptions/subscriptions.public';
 import { CARD_OPEN, ENTITY, ERR, GATE_QUEUE, LIMIT } from './gate.constants';
 import { addForStaff, checkBlock, lift, matchBlacklist } from './gate.blacklist.core';
 import { applyGateEvent, registerFoundationEventHandlers } from './gate.events';
+import { cardDepositHooks, keyDepositHooksImpl } from './gate.cards.deposits';
+import { incidentsReport } from './gate.incidents.reports';
 import { gateExportProvider } from './gate.exports';
 import {
   countGuardDevices,
@@ -29,7 +31,6 @@ import { registerGateJobs } from './gate.jobs';
 import { registerGateTemplates } from './gate.notify.templates';
 import { assertGatePortsReady } from './gate.ports';
 import { PURGE_ORDER, PURGE_TABLES, purgeGate } from './gate.purge';
-import { notImplemented } from './gate.shared';
 import { getActive, getActiveForUnit } from './gate.sos.core';
 import { daily, visitorLog } from './gate.admin.reports';
 import { decideFromChannel } from './gate.me.channel';
@@ -171,28 +172,12 @@ export const gateReports = {
   }> {
     return visitorLog(societyId, q, opts);
   },
-  /** Part 17.4. */
-  async incidents(
-    _societyId: number,
-    _q: ListQ & { severity?: string; category?: string; status?: string },
-    _opts: ReadOpts,
-  ): Promise<{
-    rows: {
-      incidentId: number;
-      occurredAt: string;
-      title: string;
-      category: string;
-      severity: string;
-      status: string;
-      location: string | null;
-      source: string;
-      closedAt: string | null;
-    }[];
-    total: number;
-    totals?: { bySeverity: Record<string, number> };
-  }> {
-    throw notImplemented('gateReports.incidents');
-  },
+  /** 8.15 incidents reader (part 17.4, `gate.incidents.reports.ts`). */
+  incidents: (
+    societyId: number,
+    q: ListQ & { severity?: string; category?: string; status?: string },
+    opts: ReadOpts,
+  ) => incidentsReport(societyId, q, opts),
 };
 export const gateStats = {
   /** Part 17.3 (`gate.admin.reports.ts`). */
@@ -217,24 +202,12 @@ export const gateStats = {
 
 // ------------------------------------------------------------------ module 13 deposit owners (bodies: part 17.4)
 export const accessCardDepositHooks: DepositOwnerHooks = {
-  async onDepositPaid(_ctx, input) {
-    logger.warn({ input }, 'gate access_card onDepositPaid: not implemented in foundation (17.4)');
-    throw notImplemented('access_card.onDepositPaid');
-  },
-  async onDepositRefunded(_ctx, input) {
-    logger.warn({ input }, 'gate access_card onDepositRefunded: not implemented in foundation (17.4)');
-    throw notImplemented('access_card.onDepositRefunded');
-  },
+  onDepositPaid: (ctx, input, t) => cardDepositHooks.onDepositPaid(ctx, input, t),
+  onDepositRefunded: (ctx, input, t) => cardDepositHooks.onDepositRefunded(ctx, input, t),
 };
 export const keyDepositHooks: DepositOwnerHooks = {
-  async onDepositPaid(_ctx, input) {
-    logger.warn({ input }, 'gate key onDepositPaid: not implemented in foundation (17.4)');
-    throw notImplemented('key_register_entry.onDepositPaid');
-  },
-  async onDepositRefunded(_ctx, input) {
-    logger.warn({ input }, 'gate key onDepositRefunded: not implemented in foundation (17.4)');
-    throw notImplemented('key_register_entry.onDepositRefunded');
-  },
+  onDepositPaid: (ctx, input, t) => keyDepositHooksImpl.onDepositPaid(ctx, input, t),
+  onDepositRefunded: (ctx, input, t) => keyDepositHooksImpl.onDepositRefunded(ctx, input, t),
 };
 
 /** The module 08 unit guard (section 14): a unit with open access cards cannot be archived or deleted. */
