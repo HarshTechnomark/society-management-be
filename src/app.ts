@@ -72,6 +72,8 @@ import { gateSosRoutes } from './modules/gate/gate.sos.routes';
 import { gateIncidentRoutes } from './modules/gate/gate.incidents.routes';
 import { gateCardRoutes } from './modules/gate/gate.cards.routes';
 import { gateKeyRoutes } from './modules/gate/gate.keys.routes';
+import { gateDeliveryRoutes } from './modules/gate/gate.gatedeliveries.routes';
+import { gateBootstrapRoutes } from './modules/gate/gate.bootstrap.routes';
 import { requestMetrics } from './modules/platform-ops/platform-ops.metrics';
 import { platformIpAllowlist } from './modules/platform-ops/platform-ops.ip-allowlist';
 import './modules/auth/auth.templates';
@@ -214,6 +216,8 @@ export function createApp(): Express {
   api.use(gateIncidentRoutes);
   api.use(gateCardRoutes);
   api.use(gateKeyRoutes);
+  api.use(gateDeliveryRoutes); // module 17.2: gate deliveries and the unknown vehicle report
+  api.use(gateBootstrapRoutes); // module 17.2: offline bootstrap and gate summary
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 

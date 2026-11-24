@@ -539,7 +539,7 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /gate/visitors/entries/:id/exit',
       'POST /gate/visitors/entries/:id/photo',
       // module 17.2 deliveries: another society's delivery id is 404 DELIVERY_NOT_FOUND
-      // (tests/modules/gate/gate.bootstrap.events.test.ts, "tenant isolation of the 17.2 gate id routes")
+      // (tests/modules/gate/gate.bootstrap.events.test.ts, "tenant isolation of the 17.2 gate delivery id routes")
       'POST /gate/deliveries/:id/collect',
       'POST /gate/deliveries/:id/return',
       // module 17 (17.3 resident): another society's (or another unit's) entry, pass or parcel id is 404 VISITOR_ENTRY_NOT_FOUND / PASS_NOT_FOUND /
