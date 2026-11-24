@@ -193,7 +193,7 @@ export function createApp(): Express {
   api.use(communicationPushRoutes);
   // module 16 (16.4): platform template registry, platform delivery log, messaging webhook
   api.use(communicationPlatformRoutes);
-  api.use(gateVisitorRoutes); // module 17.2: gate visitors, passes at the gate, deliveries, bootstrap and summary
+  api.use(gateVisitorRoutes); // module 17.2: gate visitors and passes at the gate
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 
