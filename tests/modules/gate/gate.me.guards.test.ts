@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Notification, Society, VisitorEntry, closeDb } from '../../../src/models';
 import { advance, now } from '../../../src/lib/clock';
 import { invalidateSociety } from '../../../src/modules/access-control/access-control.public';
@@ -106,11 +106,17 @@ describe('decisions (BR-17-19, T17-02, section 10)', () => {
       expect(r.body.code).toBe('VISITOR_ALREADY_DECIDED');
       expect(r.body.errors[0].decidedByName).toBe(wins[0]!.body.data.decidedByName);
     }
-    // the other approver is told in-app (gate.visitor_decided)
+    // the other approver is told in-app (gate.visitor_decided); notify runs after commit, so poll for it
     const winner = wins[0]!.body.data.decidedByName === 'Riya Shah' ? w.residentId : w.resident2Id;
     const other = winner === w.residentId ? w.resident2Id : w.residentId;
-    const told = await notifiedUsers('gate.visitor_decided');
-    expect(told).toContain(other);
+    const told = await vi.waitFor(
+      async () => {
+        const users = await notifiedUsers('gate.visitor_decided');
+        expect(users).toContain(other);
+        return users;
+      },
+      { timeout: 10_000, interval: 50 },
+    );
     expect(told).not.toContain(winner);
   });
 });

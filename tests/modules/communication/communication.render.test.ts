@@ -82,9 +82,31 @@ describe('rendering (5.6, BR-16-29, BR-16-30, BR-16-51)', () => {
       '&lt;b&gt;&quot;x&quot;&lt;/b&gt;',
     );
     const long = 'x'.repeat(40);
-    expect(renderText('{{n}}', schema, { n: long }, { sms: true })).toBe('x'.repeat(29) + '…');
+    expect(renderText('{{n}}', schema, { n: long }, { sms: true })).toBe('x'.repeat(27) + '...');
     expect(renderText('{{n}}', schema, { n: long })).toBe(long);
     expect(renderText('{{gone}}', schema, {})).toBe('');
+  });
+  it('cuts a long SMS variable with an ASCII ellipsis so a GSM-7 SMS stays GSM-7 (BR-16-29)', () => {
+    const schema = { name: { type: 'string' as const } };
+    const text =
+      'Visitor {{name}} is waiting at Main Gate for flat A-101. Reply in the app to allow or deny entry. Ref 12345678 - SocietyApp';
+    const sms = renderText(
+      text,
+      schema,
+      { name: 'Ramesh Kumar Venkataraman Subramaniam Iyer' },
+      { sms: true },
+    );
+    expect(sms).toContain('Ramesh Kumar Venkataraman S... is waiting');
+    expect(sms).not.toContain('…');
+    expect(smsSegments(sms)).toEqual({ encoding: 'GSM-7', length: sms.length, segments: 1 });
+    // the Unicode ellipsis would have made this a 3-segment UCS-2 SMS
+    expect(smsSegments(sms.replace('...', '…')).encoding).toBe('UCS-2');
+    expect(smsSegments(sms.replace('...', '…')).segments).toBe(3);
+    // a cap of 3 or less has no room for the ellipsis
+    const tiny = { n: { type: 'string' as const, smsMaxLength: 3 } };
+    expect(renderText('{{n}}', tiny, { n: 'abcdef' }, { sms: true })).toBe('abc');
+    // other channels are not cut
+    expect(renderText(text, schema, { name: 'x'.repeat(40) })).toContain('x'.repeat(40));
   });
   it('counts SMS segments (GSM-7 and Unicode)', () => {
     expect(smsSegments('Hello')).toEqual({ encoding: 'GSM-7', length: 5, segments: 1 });
