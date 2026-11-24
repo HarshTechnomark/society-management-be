@@ -476,6 +476,19 @@ describe('time-out, resend and check-in (BR-17-20, BR-17-22)', () => {
   });
 
   it('late photo: an entry without a photo gets one once (FILE_NOT_LINKABLE for a foreign file); lookup by vehicle has lastPhotoUrl', async () => {
+    const discretion = await g(
+      'post',
+      '/gate/visitors/entries',
+      walkInBody({ visitorType: 'CAB', admitMode: 'GUARD_DISCRETION', photoFileId: undefined }),
+      { headers: idem() },
+    );
+    expect(discretion.status).toBe(422);
+    expect(discretion.body.code).toBe('GUARD_DISCRETION_NOT_ALLOWED');
+    const noPhoto = await g('post', '/gate/visitors/entries', walkInBody({ photoFileId: undefined }), {
+      headers: idem(),
+    });
+    expect(noPhoto.status).toBe(422);
+    expect(noPhoto.body.code).toBe('PHOTO_REQUIRED');
     const r = await g(
       'post',
       '/gate/visitors/entries',
@@ -483,7 +496,8 @@ describe('time-out, resend and check-in (BR-17-20, BR-17-22)', () => {
         name: 'Photo Later',
         mobile: '9812322222',
         visitorType: 'CAB',
-        admitMode: 'GUARD_DISCRETION',
+        admitMode: 'PHONE_APPROVED',
+        decidedByName: 'Riya Shah',
         vehicleNumber: 'MH14CD5678',
         photoFileId: undefined,
       }),

@@ -138,6 +138,8 @@ Spec 8.5, 8.7.1 to 8.7.3 and the gate return of 8.7.4, 8.12; BR-17-14 to 27, 31 
   (`lastPhotoUrl`, `passesValidToday`), bootstrap and gate summary readers.
 - Replaces in `gate.public.ts`: nothing.
 
+**Status 17.2 visitors: DONE.** Files `gate.gatevisitors.{validation,service,controller,routes,events}.ts` (the 8.5 routes, `gateVisitorSchemas`, the 8.12.3 visitor, pass and delivery event handlers), tests `gate.gatevisitors.{routes,events}.test.ts`. `gateQuerySchemas` there also carries the delivery, bootstrap, summary and unknown-vehicle queries, and `reportUnknownVehicle` stays in `gate.gatevisitors.service.ts`, for the deliveries half to import.
+
 ### 17.3 resident visitors, passes and the admin visitor log (prefix `gate.me`, `gate.admin`)
 
 Spec 8.10, 8.11, 8.7.4 resident and admin rows; BR-17-19, 27 to 30, 52, 59. Routes:
