@@ -155,6 +155,9 @@ describe('permission matrix (T03-35)', () => {
           headers: { 'Idempotency-Key': '00000000-0000-4000-8000-000000000000' },
         },
       );
+      // module 17: `/gate/*` routes behind `gateDevice()` refuse a caller without a paired device first (BR-17-1, 401 DEVICE_NOT_PAIRED); their
+      // permission check is covered with a paired device in tests/modules/gate/*.routes.test.ts
+      if (r.path.startsWith('/gate/') && res.status === 401 && res.body.code === 'DEVICE_NOT_PAIRED') continue;
       if (res.status !== 403 || res.body.code !== 'PERMISSION_DENIED')
         failures.push(`${r.method} ${r.path} -> ${res.status} ${res.body.code}`);
     }

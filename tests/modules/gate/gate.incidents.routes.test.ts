@@ -106,6 +106,16 @@ describe('create (8.9)', () => {
     const resident = await gateClient(w, w.residentId, 'RESIDENT');
     expect((await resident('get', '/security/incidents')).status).toBe(403);
     expect((await viewer('get', `/security/incidents/${gateIncidentId}`)).status).toBe(200);
+    // with a paired device, a member without gate.patrol.create / gate.sos.create is 403 on the gate routes
+    const tc = await gateClient(w, treasurerId, 'ADMIN', { device: true });
+    for (const [m, path, b] of [
+      ['post', '/gate/incidents', body({ clientEventId: ceid() })],
+      ['get', '/gate/sos/active', undefined],
+      ['post', '/gate/sos', { category: 'OTHER', clientEventId: ceid() }],
+    ] as const) {
+      const r = await tc(m, path, b as never, { headers: idem() });
+      expect(`${path} ${r.status} ${r.body.code}`).toBe(`${path} 403 PERMISSION_DENIED`);
+    }
   });
 });
 
