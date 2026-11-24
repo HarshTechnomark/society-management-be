@@ -155,6 +155,11 @@ describe('permission matrix (T03-35)', () => {
           headers: { 'Idempotency-Key': '00000000-0000-4000-8000-000000000000' },
         },
       );
+      // module 17: the paired-device check (BR-17-1, 8.1 order) runs before the permission; without the device cookie these answer
+      // 401 DEVICE_NOT_PAIRED. 17.2 routes: the 403 with a device is proven in tests/modules/gate/gate.gatevisitors.routes.test.ts
+      const m17Device =
+        /^\/gate\/(bootstrap|summary|visitors\/(lookup|entries(\/:id(\/(resend|record-decision|cancel|check-in|exit|photo))?)?)|passes\/(verify|admit)|vehicles\/unknown|deliveries(\/:id\/(collect|return))?)$/;
+      if (m17Device.test(r.path) && res.status === 401 && res.body.code === 'DEVICE_NOT_PAIRED') continue;
       if (res.status !== 403 || res.body.code !== 'PERMISSION_DENIED')
         failures.push(`${r.method} ${r.path} -> ${res.status} ${res.body.code}`);
     }
