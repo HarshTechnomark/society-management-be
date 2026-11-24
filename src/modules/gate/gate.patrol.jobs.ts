@@ -41,6 +41,35 @@ async function may(societyId: number, job: keyof typeof JOB_TAG): Promise<boolea
   return allowed.get(k)!;
 }
 
+/** BR-17-47 for one society: SCHEDULED rounds of its active plans starting in the next 24 hours; returns how many were new (reruns add none). */
+export async function scheduleSocietyRounds(societyId: number, plans: PatrolPlan[], at = now()): Promise<number> {
+  const want = plannedRounds(plans, at);
+  if (!want.length) return 0;
+  const before = await PatrolRound.count({ where: { societyId } });
+  await PatrolRound.bulkCreate(
+    want.map(r => ({
+      societyId,
+      planKey: r.planKey,
+      planName: r.planName,
+      scheduledStart: r.scheduledStart,
+      windowEnd: r.windowEnd,
+      ordered: r.ordered,
+      checkpointIds: r.checkpointIds,
+      expectedCount: r.checkpointIds.length,
+      startedAt: null,
+      startedByUserId: null,
+      completedAt: null,
+      closedAt: null,
+      missedCheckpointIds: null,
+      missedAlertSentAt: null,
+      createdBy: null,
+      updatedBy: null,
+    })),
+    { ignoreDuplicates: true },
+  );
+  return (await PatrolRound.count({ where: { societyId } })) - before;
+}
+
 /** BR-17-47: SCHEDULED rounds for the next 24 hours of every active plan (the unique `(societyId, planKey, scheduledStart)` makes reruns harmless). */
 export async function runPatrolSchedule(at = now()): Promise<number> {
   allowed.clear();
@@ -50,31 +79,7 @@ export async function runPatrolSchedule(at = now()): Promise<number> {
     const plans = (row.valueJson as PatrolPlan[] | null) ?? [];
     if (!plans.length || !(await may(row.societyId, JOBS.patrolSchedule))) continue;
     if (!(await entitlements.isFeatureOn(row.societyId, ENT.patrol as never))) continue;
-    const want = plannedRounds(plans, at);
-    if (!want.length) continue;
-    const before = await PatrolRound.count({ where: { societyId: row.societyId } });
-    await PatrolRound.bulkCreate(
-      want.map(r => ({
-        societyId: row.societyId,
-        planKey: r.planKey,
-        planName: r.planName,
-        scheduledStart: r.scheduledStart,
-        windowEnd: r.windowEnd,
-        ordered: r.ordered,
-        checkpointIds: r.checkpointIds,
-        expectedCount: r.checkpointIds.length,
-        startedAt: null,
-        startedByUserId: null,
-        completedAt: null,
-        closedAt: null,
-        missedCheckpointIds: null,
-        missedAlertSentAt: null,
-        createdBy: null,
-        updatedBy: null,
-      })),
-      { ignoreDuplicates: true },
-    );
-    created += (await PatrolRound.count({ where: { societyId: row.societyId } })) - before;
+    created += await scheduleSocietyRounds(row.societyId, plans, at);
   }
   return created;
 }

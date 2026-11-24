@@ -610,7 +610,15 @@ export async function startAdhocRound(ctx: Ctx, input: { clientEventId: string; 
         { field: 'checkpointIds', message: 'No active checkpoint' },
       ]);
     const order = input.checkpointIds ?? cps.map(c => c.id);
-    const at = now();
+    // `uq_round_plan_start` covers ad hoc rounds too: two rounds started in the same millisecond get distinct starts
+    let at = now();
+    while (
+      await PatrolRound.count({
+        where: { societyId, planKey: ADHOC_PLAN_KEY, scheduledStart: at },
+        transaction: t,
+      })
+    )
+      at = new Date(at.getTime() + 1);
     const row = await PatrolRound.create(
       {
         societyId,
