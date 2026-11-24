@@ -1,5 +1,5 @@
 import { Op, type Transaction } from 'sequelize';
-import { AccessCard, LocationNode, SocietyMember, sequelize } from '../../models';
+import { AccessCard, LocationNode, Resident, SocietyMember, sequelize } from '../../models';
 import { now } from '../../lib/clock';
 import { audit } from '../../utils/audit';
 import { ConflictError, NotFoundError, UnprocessableError, ValidationError } from '../../utils/errors';
@@ -91,6 +91,30 @@ const inUse = (field: 'cardNumber' | 'rfidUid') =>
     ? new ConflictError(ERR.cardNumberInUse, 'An open card already has this number')
     : new ConflictError(ERR.rfidInUse, 'An open card already has this RFID');
 
+/** 8.14.1 / 8.14.3: `holderUserId` and `issuedToUserId` must be an active member or an active resident user of the society. */
+export async function assertSocietyUser(
+  societyId: number,
+  userId: number,
+  field: string,
+  t?: Transaction,
+): Promise<void> {
+  const member = await SocietyMember.findOne({
+    where: { societyId, userId, status: 'ACTIVE' },
+    attributes: ['id'],
+    transaction: t,
+  });
+  if (member) return;
+  const resident = await Resident.findOne({
+    where: { societyId, userId, status: 'ACTIVE' },
+    attributes: ['id'],
+    transaction: t,
+  });
+  if (!resident)
+    throw new UnprocessableError(ERR.businessRuleFailed, 'Not a member or resident of this society', [
+      { field, message: 'Unknown user' },
+    ]);
+}
+
 export interface CardCreateInput {
   cardNumber: string;
   rfidUid?: string;
@@ -118,17 +142,7 @@ export async function issueCard(ctx: Ctx, input: CardCreateInput) {
     ]);
   return sequelize.transaction(async t => {
     if (input.unitId) await activeUnit(societyId, input.unitId, t);
-    if (input.holderUserId) {
-      const m = await SocietyMember.findOne({
-        where: { societyId, userId: input.holderUserId, status: 'ACTIVE' },
-        attributes: ['id'],
-        transaction: t,
-      });
-      if (!m)
-        throw new UnprocessableError(ERR.businessRuleFailed, 'Not a member or resident of this society', [
-          { field: 'holderUserId', message: 'Unknown user' },
-        ]);
-    }
+    if (input.holderUserId) await assertSocietyUser(societyId, input.holderUserId, 'holderUserId', t);
     const zones = input.zoneNodeIds ?? [];
     if (
       zones.length &&

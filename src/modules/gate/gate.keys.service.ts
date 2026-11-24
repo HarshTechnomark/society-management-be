@@ -9,6 +9,7 @@ import { deposits } from '../accounts/accounts.public';
 import { AUDIT, ENTITY, ERR, type KeyStatus, type KeyToType } from './gate.constants';
 import { maskMobile } from './gate.crypto';
 import { settleDeposit } from './gate.cards.deposits';
+import { assertSocietyUser } from './gate.cards.service';
 import type { GateEventHandler } from './gate.events';
 import { assertDueBack, deviceTime } from './gate.rules';
 import {
@@ -118,6 +119,7 @@ export async function issueKey(ctx: Ctx, site: GateSite, input: KeyIssueInput, t
     ]);
   if (input.unitId) await activeUnit(societyId, input.unitId, t);
   if (input.locationNodeId) await assertLocationNode(societyId, input.locationNodeId, t);
+  if (input.issuedToUserId) await assertSocietyUser(societyId, input.issuedToUserId, 'issuedToUserId', t);
   const open = await KeyRegisterEntry.findOne({
     where: { societyId, keyTag: input.keyTag, status: 'OUT' },
     attributes: ['id'],

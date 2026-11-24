@@ -14,7 +14,6 @@ import { logger } from '../../lib/logger';
 import { registerProcessor, registerRepeatable } from '../../lib/queue';
 import { audit } from '../../utils/audit';
 import type { Ctx } from '../../types/context';
-import { isJobAllowed } from '../societies/societies.public';
 import type { JobTag } from '../societies/societies.types';
 import { entitlements } from '../subscriptions/subscriptions.public';
 import {
@@ -52,6 +51,7 @@ import {
   unitLabels,
 } from './gate.shared';
 import { entryMachine, passMachine } from './gate.state';
+import { societyAllowed } from './gate.jobs';
 
 /**
  * Part 17.4 jobs of queue `gate` (9.1): `approved-not-arrived`, `auto-exit`, `overstay-check`, `pass-expiry`, `delivery-reminders`, `key-overdue`,
@@ -63,13 +63,14 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const BATCH = 500;
 
-/** Societies a job with this tag may touch, among `ids` (all when omitted). */
+/** Societies a job with this tag may touch (BR-05-14 through `societyAllowed`), among `ids` (every society when omitted). */
 async function allowed(tag: JobTag, ids?: number[]): Promise<Set<number>> {
-  const rows = await Society.findAll({
-    attributes: ['id', 'status'],
-    ...(ids ? { where: { id: { [Op.in]: [...new Set(ids)] } } } : {}),
-  });
-  return new Set(rows.filter(r => isJobAllowed(r.status as never, tag)).map(r => r.id!));
+  const list = ids
+    ? [...new Set(ids)]
+    : (await Society.findAll({ attributes: ['id'] })).map(r => r.id!);
+  const out = new Set<number>();
+  for (const id of list) if (await societyAllowed(id, tag)) out.add(id);
+  return out;
 }
 const tagOf = (job: (typeof JOBS)[keyof typeof JOBS]): JobTag => JOB_TAG[job];
 const ctxCache = async (cache: Map<number, Ctx>, societyId: number, job: string): Promise<Ctx> => {

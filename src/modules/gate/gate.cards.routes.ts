@@ -68,8 +68,8 @@ for (const [path, perm, schema, fn, msg] of [
 r.get(
   '/gate/access-cards/lookup',
   society(),
-  gateDevice(),
   can(PERM.gateVisitorsView),
+  gateDevice(),
   feature(ENT.accessCards, read),
   validate({ query: s.lookup }),
   h(async (req, res) => ok(res, await svc.lookupCard(societyIdOf(req.ctx), v(req).query))),

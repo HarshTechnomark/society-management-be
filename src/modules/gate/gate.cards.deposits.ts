@@ -35,6 +35,7 @@ export async function settleDeposit(
     if (deductionPaise > 0) assertDeduction(deductionPaise, 0);
     return row.depositStatus;
   }
+  if (mode === 'RETURN') assertDeduction(deductionPaise, amount);
   if (row.depositStatus === 'AWAITING') {
     await deposits.requestRefund(ctx, row.depositId, { deductionPaise: 0, reason }, t);
     return nextDepositStatus('AWAITING', 'CANCELLED') ?? 'NONE';

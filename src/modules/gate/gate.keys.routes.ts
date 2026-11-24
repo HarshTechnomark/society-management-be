@@ -75,8 +75,8 @@ r.post(
 r.get(
   '/gate/keys',
   society(),
-  gateDevice(),
   can(PERM.gateVisitorsView),
+  gateDevice(),
   feature(ENT.accessCards, read),
   validate({ query: s.list }),
   h(async (req, res) => {
@@ -88,8 +88,8 @@ r.post(
   '/gate/keys/issue',
   routeMeta({ suspended: 'allow' }),
   society(),
-  gateDevice(),
   can(PERM.gateVisitorsEdit),
+  gateDevice(),
   plan(),
   validate({ body: s.gateIssue }),
   idempotency(),
@@ -99,8 +99,8 @@ r.post(
   '/gate/keys/:id/return',
   routeMeta({ suspended: 'allow' }),
   society(),
-  gateDevice(),
   can(PERM.gateVisitorsEdit),
+  gateDevice(),
   plan(),
   validate({ params: s.idParam, body: s.gateReturn }),
   h(async (req, res) =>
