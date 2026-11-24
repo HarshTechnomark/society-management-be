@@ -7,7 +7,7 @@ import type { FeatureKey } from '../subscriptions/subscriptions.catalogue';
 import { ENT, PERM } from './gate.constants';
 import { gateDevice } from './gate.middleware';
 import { gateBootstrapController as c } from './gate.bootstrap.controller';
-import { gateBootstrapSchemas as s } from './gate.bootstrap.validation';
+import { gateQuerySchemas as s } from './gate.gatevisitors.validation';
 
 /**
  * Part 17.2: 8.12.1 `GET /gate/bootstrap` (`visitor.offline_capable_guard_web_console`) and 8.12.2 `GET /gate/summary` (`visitor.gate_dashboard`).

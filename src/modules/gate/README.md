@@ -137,9 +137,11 @@ Spec 8.5, 8.7.1 to 8.7.3 and the gate return of 8.7.4, 8.12; BR-17-14 to 27, 31 
 - Owns: the Zod schemas of these bodies (export them as `gateVisitorSchemas` so `gate.events.ts` handlers can validate offline payloads in a later pass), the lookup
   (`lastPhotoUrl`, `passesValidToday`), bootstrap and gate summary readers.
 - Replaces in `gate.public.ts`: nothing.
-- Done (delivery and bootstrap half): `gate.gatedeliveries.{routes,controller,service,validation,events}.ts` (deliveries, `POST /gate/vehicles/unknown`,
-  `DELIVERY_*` offline handlers with `gateDeliverySchemas`), `gate.bootstrap.{routes,controller,service,validation}.ts`; tests
+- Done (delivery and bootstrap half): `gate.gatedeliveries.{routes,controller,service}.ts` (deliveries, `POST /gate/vehicles/unknown`; schemas,
+  `reportUnknownVehicle` and the `DELIVERY_*` offline handlers live in the `gate.gatevisitors.*` files), `gate.bootstrap.{routes,controller,service}.ts`; tests
   `gate.gatedeliveries.routes.test.ts`, `gate.bootstrap.events.test.ts`.
+
+**Status 17.2 visitors: DONE.** Files `gate.gatevisitors.{validation,service,controller,routes,events}.ts` (the 8.5 routes, `gateVisitorSchemas`, the 8.12.3 visitor, pass and delivery event handlers), tests `gate.gatevisitors.{routes,events}.test.ts`. `gateQuerySchemas` there also carries the delivery, bootstrap, summary and unknown-vehicle queries, and `reportUnknownVehicle` stays in `gate.gatevisitors.service.ts`, for the deliveries half to import.
 
 ### 17.3 resident visitors, passes and the admin visitor log (prefix `gate.me`, `gate.admin`)
 

@@ -9,7 +9,7 @@ import { routeMeta } from '../societies/societies.guard';
 import { ENT, PERM } from './gate.constants';
 import { gateDevice } from './gate.middleware';
 import { gateDeliveriesController as c } from './gate.gatedeliveries.controller';
-import { gateDeliveryQuerySchemas as q, gateDeliverySchemas as b } from './gate.gatedeliveries.validation';
+import { gateQuerySchemas as q, gateVisitorSchemas as b } from './gate.gatevisitors.validation';
 
 /**
  * Part 17.2 gate delivery routes (8.7.1 to 8.7.3, the gate return of 8.7.4) and `POST /gate/vehicles/unknown` (8.15, no entitlement). Order:

@@ -1,16 +1,10 @@
 import type { Request, RequestHandler, Response } from 'express';
-import { now } from '../../lib/clock';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { created, ok, okList } from '../../utils/response';
-import { bootstrap, gateSummary } from './gate.bootstrap.service';
-import { collectDelivery, receiveDelivery, returnDelivery } from './gate.deliveries.core';
-import { deliveryDto } from './gate.dto';
-import { listGateDeliveries } from './gate.gatedeliveries.service';
 import {
   getGateEntry,
   listGateEntries,
   lookupVisitor,
-  reportUnknownVehicle,
   verifyAtGate,
   withCodeLimit,
 } from './gate.gatevisitors.service';
@@ -27,7 +21,7 @@ import {
   resendApproval,
 } from './gate.visitors.core';
 
-/** Part 17.2 controllers (8.5, 8.7 gate rows, 8.12). Services take `ctx` and the device's `site`; writes run in `gateTx` (commit-then-fail). */
+/** Part 17.2 gate visitor controllers (8.5). Services take `ctx` and the device's `site`; writes run in `gateTx` (commit-then-fail). */
 const h = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler => asyncHandler(fn);
 const v = (req: Request) => req.valid as { params: any; query: any; body: any };
 
@@ -95,34 +89,4 @@ export const gateVisitorsController = {
     const { duplicate: _d, ...rest } = r;
     return created(res, rest, 'Visitor admitted');
   }),
-  unknownVehicle: h(async (req, res) =>
-    ok(res, await reportUnknownVehicle(req.ctx, v(req).body), 'Vehicle reported'),
-  ),
-
-  // deliveries (8.7)
-  listDeliveries: h(async (req, res) => {
-    const r = await listGateDeliveries(req.ctx, v(req).query);
-    return okList(res, r.data, r.pagination);
-  }),
-  receive: h(async (req, res) => {
-    const r = await gateTx(t => receiveDelivery(req.ctx, siteOf(res), v(req).body, t));
-    if (r.duplicate) return ok(res, r, 'Already recorded');
-    const { duplicate: _d, ...rest } = r;
-    return created(res, rest, 'Parcel logged');
-  }),
-  collect: h(async (req, res) =>
-    ok(
-      res,
-      await gateTx(t => collectDelivery(req.ctx, siteOf(res), v(req).params.id, v(req).body, t)),
-      'Parcel handed over',
-    ),
-  ),
-  returnDelivery: h(async (req, res) => {
-    const d = await gateTx(t => returnDelivery(req.ctx, v(req).params.id, v(req).body, t));
-    return ok(res, await deliveryDto(d, now()), 'Parcel returned to the courier');
-  }),
-
-  // offline bootstrap and summary (8.12)
-  bootstrap: h(async (req, res) => ok(res, await bootstrap(req.ctx, siteOf(res), v(req).query))),
-  summary: h(async (req, res) => ok(res, await gateSummary(req.ctx, siteOf(res), v(req).query))),
 };

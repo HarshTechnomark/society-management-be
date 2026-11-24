@@ -1,18 +1,13 @@
-import { Op, type Transaction, type WhereOptions } from 'sequelize';
-import { Delivery, Unit, VisitorEntry } from '../../models';
+import { Op, type WhereOptions } from 'sequelize';
+import { Delivery, Unit } from '../../models';
 import { now } from '../../lib/clock';
 import { logger } from '../../lib/logger';
-import { NotFoundError } from '../../utils/errors';
 import type { Ctx } from '../../types/context';
-import { ERR, LIMITS, type DeliveryStatus } from './gate.constants';
-import { normaliseVehicle } from './gate.crypto';
+import { LIMITS, type DeliveryStatus } from './gate.constants';
 import { gatePorts } from './gate.ports';
-import { gateTx, societyIdOf, softHook, unitLabels } from './gate.shared';
+import { societyIdOf, unitLabels } from './gate.shared';
 
-/**
- * Part 17.2: 8.7.2 parcels at the gate (the writes are the foundation core: `receiveDelivery`, `collectDelivery`, `returnDelivery`) and the 8.15
- * unknown vehicle report to module 19.
- */
+/** Part 17.2: 8.7.2 parcels at the gate (the writes are the foundation core: `receiveDelivery`, `collectDelivery`, `returnDelivery`). */
 
 export interface GateDeliveryItem {
   id: number;
@@ -39,7 +34,7 @@ export async function listGateDeliveries(
     unitId?: number;
     olderThanHours?: number;
     q?: string;
-    sortOrder: 'asc' | 'desc';
+    sortOrder?: 'asc' | 'desc';
     page: number;
     limit: number;
   },
@@ -67,7 +62,7 @@ export async function listGateDeliveries(
       ],
     });
   }
-  const dir = q.sortOrder.toUpperCase();
+  const dir = (q.sortOrder ?? 'asc').toUpperCase();
   const r = await Delivery.findAndCountAll({
     where: { [Op.and]: and },
     order: [
@@ -112,34 +107,4 @@ export async function listGateDeliveries(
     data,
     pagination: { page: q.page, limit: q.limit, total: r.count, totalPages: Math.ceil(r.count / q.limit) },
   };
-}
-
-/**
- * 8.15 `POST /gate/vehicles/unknown`: hands an unregistered vehicle to module 19 (`parking.onUnknownVehicle`, a soft hook: a module 19 failure
- * never fails the guard's report). `visitorEntryId` must be an entry of the society (404 otherwise, tenant isolation).
- */
-export async function reportUnknownVehicle(
-  ctx: Ctx,
-  input: { vehicleNumber: string; visitorEntryId?: number; fileIds: number[] },
-): Promise<{ vehicleNumber: string; reported: true }> {
-  const societyId = societyIdOf(ctx);
-  const regNo = normaliseVehicle(input.vehicleNumber)!;
-  if (input.visitorEntryId) {
-    const e = await VisitorEntry.findOne({
-      where: { id: input.visitorEntryId, societyId },
-      attributes: ['id'],
-    });
-    if (!e) throw new NotFoundError(ERR.entryNotFound, 'Visitor entry not found');
-  }
-  await gateTx(async (t: Transaction) => {
-    await softHook('parking.onUnknownVehicle', () =>
-      gatePorts().parking.onUnknownVehicle(
-        ctx,
-        { regNo, visitorEntryId: input.visitorEntryId ?? null, photoFileIds: input.fileIds },
-        t,
-      ),
-    );
-    return null;
-  });
-  return { vehicleNumber: regNo, reported: true };
 }

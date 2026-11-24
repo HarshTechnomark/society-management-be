@@ -11,7 +11,6 @@ import { isDeferred, notFound } from './gate.shared';
 import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
 import { gateVisitorEventHandlers as gv } from './gate.gatevisitors.events';
-import { gateDeliveryEventHandlers as gd } from './gate.gatedeliveries.events';
 import {
   cancelEntry,
   checkInEntry,
@@ -143,10 +142,6 @@ export function registerFoundationEventHandlers(): void {
   registerGateEventHandler('DELIVERY_RECEIVE', gv.DELIVERY_RECEIVE);
   registerGateEventHandler('DELIVERY_COLLECT', gv.DELIVERY_COLLECT);
   registerGateEventHandler('DELIVERY_RETURN', gv.DELIVERY_RETURN);
-  // 17.2 deliveries: validated with the delivery route schemas (`gate.gatedeliveries.validation.ts`)
-  registerGateEventHandler('DELIVERY_RECEIVE', gd.DELIVERY_RECEIVE);
-  registerGateEventHandler('DELIVERY_COLLECT', gd.DELIVERY_COLLECT);
-  registerGateEventHandler('DELIVERY_RETURN', gd.DELIVERY_RETURN);
 }
 
 /**

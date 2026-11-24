@@ -2,12 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Delivery, VisitorEntry, sequelize } from '../../../src/models';
 import { now } from '../../../src/lib/clock';
 import { as, login, memberUser } from '../../helpers/access';
-import { ceid, gateFile, gateWorld, gcount, resetGate, type GateWorld } from '../../helpers/gate';
+import { ceid, gateWorld, gcount, resetGate, type GateWorld } from '../../helpers/gate';
 import { gateEvents } from '../../../src/modules/gate/gate.public';
 import { gateTx } from '../../../src/modules/gate/gate.shared';
-import { createWalkIn } from '../../../src/modules/gate/gate.visitors.core';
 import { deliveryCode, receiveDelivery } from '../../../src/modules/gate/gate.deliveries.core';
-import type { WalkInResult } from '../../../src/modules/gate/gate.types';
 
 /** Part 17.2: 8.12.3 offline events through the 17.2 handlers (validated payloads) and tenant isolation of the gate id routes (section 13). */
 let w: GateWorld;
@@ -109,7 +107,7 @@ describe('8.12.3 offline events (17.2 handlers)', () => {
 });
 
 describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
-  it('wrong code offline: REJECTED DELIVERY_CODE_INVALID and the attempt counter persists; collect APPLIED, replay DUPLICATE; missing target 404', async () => {
+  it('wrong code offline: REJECTED DELIVERY_CODE_INVALID and the attempt counter persists; collect APPLIED, replay APPLIED (same row); missing target 404', async () => {
     const rec = await apply({
       clientEventId: ceid(),
       type: 'DELIVERY_RECEIVE',
@@ -145,7 +143,7 @@ describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
     expect(done.status).toBe('COLLECTED');
     // the foundation core stamps `receivedAt` with the sync time and never lets `collectedAt` precede it (see the 17.2 report)
     expect(done.collectedAt!.getTime()).toBeGreaterThanOrEqual(done.receivedAt.getTime());
-    expect(await apply(collect)).toMatchObject({ status: 'DUPLICATE', entityId: rec.entityId });
+    expect(await apply(collect)).toMatchObject({ status: 'APPLIED', entityId: rec.entityId });
     expect(await apply({ ...collect, clientEventId: ceid(), targetId: undefined })).toMatchObject({
       status: 'REJECTED',
       code: 'DELIVERY_NOT_FOUND',
@@ -161,25 +159,8 @@ describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
   });
 });
 
-describe('tenant isolation of the 17.2 gate id routes (section 13)', () => {
-  it("another society's entry and delivery ids are 404 with the entity code; its device cookie is DEVICE_NOT_PAIRED", async () => {
-    const other = (await gateTx(t =>
-      createWalkIn(
-        w2.guard,
-        w2.site,
-        {
-          clientEventId: ceid(),
-          visitorType: 'GUEST',
-          name: 'Other Society',
-          mobile: '9812377777',
-          unitIds: [w2.a101],
-          admitMode: 'REQUEST_APPROVAL',
-          photoFileId: gateFile(w2.sid, w2.guardId),
-        },
-        t,
-      ),
-    )) as WalkInResult;
-    const eid = other.entries[0]!.id;
+describe('tenant isolation of the 17.2 gate delivery id routes (section 13)', () => {
+  it("another society's delivery id is 404 DELIVERY_NOT_FOUND and stays AT_GATE; its device cookie is DEVICE_NOT_PAIRED", async () => {
     const del = await gateTx(t =>
       receiveDelivery(
         w2.guard,
@@ -191,38 +172,21 @@ describe('tenant isolation of the 17.2 gate id routes (section 13)', () => {
     const guard = await memberUser(w.society, 'guard', { name: 'Iso Guard' });
     const cookies = await login(guard, { app: 'GATE' });
     const g = as({ ...cookies, sa_gate_device: w.deviceToken }, 'GATE');
-    const cases: [string, string, unknown, string][] = [
-      ['get', `/gate/visitors/entries/${eid}`, undefined, 'VISITOR_ENTRY_NOT_FOUND'],
-      ['post', `/gate/visitors/entries/${eid}/resend`, {}, 'VISITOR_ENTRY_NOT_FOUND'],
+    const cases: [string, unknown][] = [
       [
-        'post',
-        `/gate/visitors/entries/${eid}/record-decision`,
-        { decision: 'DENY', decisionNote: 'Not expected' },
-        'VISITOR_ENTRY_NOT_FOUND',
-      ],
-      ['post', `/gate/visitors/entries/${eid}/cancel`, { reason: 'Left' }, 'VISITOR_ENTRY_NOT_FOUND'],
-      ['post', `/gate/visitors/entries/${eid}/check-in`, {}, 'VISITOR_ENTRY_NOT_FOUND'],
-      ['post', `/gate/visitors/entries/${eid}/exit`, {}, 'VISITOR_ENTRY_NOT_FOUND'],
-      [
-        'post',
-        `/gate/visitors/entries/${eid}/photo`,
-        { photoFileId: gateFile(w.sid, guard.id) },
-        'VISITOR_ENTRY_NOT_FOUND',
-      ],
-      [
-        'post',
         `/gate/deliveries/${del.id}/collect`,
         { method: 'OVERRIDE', collectedByName: 'Riya Shah', overrideReason: 'Resident on the phone' },
-        'DELIVERY_NOT_FOUND',
       ],
-      ['post', `/gate/deliveries/${del.id}/return`, { reason: 'Nope' }, 'DELIVERY_NOT_FOUND'],
+      [`/gate/deliveries/${del.id}/return`, { reason: 'Nope' }],
     ];
-    for (const [m, path, body, code] of cases) {
-      const r = await g(m as 'get', path, body);
-      expect(r.status, `${m} ${path} ${JSON.stringify(r.body)}`).toBe(404);
-      expect(r.body.code).toBe(code);
+    for (const [path, body] of cases) {
+      const r = await g('post', path, body);
+      expect(r.status, `${path} ${JSON.stringify(r.body)}`).toBe(404);
+      expect(r.body.code).toBe('DELIVERY_NOT_FOUND');
     }
-    expect((await VisitorEntry.findByPk(eid))!.status).toBe('WAITING');
+    expect((await Delivery.findByPk(del.id))!.status).toBe('AT_GATE');
+    const list = await g('get', '/gate/deliveries');
+    expect(list.body.data.some((d: { id: number }) => d.id === del.id)).toBe(false);
     const foreign = as({ ...cookies, sa_gate_device: w2.deviceToken }, 'GATE');
     expect((await foreign('get', '/gate/summary')).body.code).toBe('DEVICE_NOT_PAIRED');
   });

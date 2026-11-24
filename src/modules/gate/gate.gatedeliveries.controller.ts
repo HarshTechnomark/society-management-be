@@ -4,7 +4,8 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { created, ok, okList } from '../../utils/response';
 import { collectDelivery, receiveDelivery, returnDelivery } from './gate.deliveries.core';
 import { deliveryDto } from './gate.dto';
-import { listGateDeliveries, reportUnknownVehicle } from './gate.gatedeliveries.service';
+import { listGateDeliveries } from './gate.gatedeliveries.service';
+import { reportUnknownVehicle } from './gate.gatevisitors.service';
 import { siteOf } from './gate.middleware';
 import { gateTx } from './gate.shared';
 
