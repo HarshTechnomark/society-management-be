@@ -6,7 +6,7 @@ import { ceid, gateFile, gateWorld, gcount, resetGate, type GateWorld } from '..
 import { gateEvents } from '../../../src/modules/gate/gate.public';
 import { gateTx } from '../../../src/modules/gate/gate.shared';
 import { createWalkIn } from '../../../src/modules/gate/gate.visitors.core';
-import { receiveDelivery } from '../../../src/modules/gate/gate.deliveries.core';
+import { deliveryCode, receiveDelivery } from '../../../src/modules/gate/gate.deliveries.core';
 import type { WalkInResult } from '../../../src/modules/gate/gate.types';
 
 /** Part 17.2: 8.12.3 offline events through the 17.2 handlers (validated payloads) and tenant isolation of the gate id routes (section 13). */
@@ -105,6 +105,58 @@ describe('8.12.3 offline events (17.2 handlers)', () => {
       payload: { method: 'CODE', collectedByName: 'X' },
     });
     expect(badCollect).toMatchObject({ status: 'REJECTED', code: 'VALIDATION_FAILED' });
+  });
+});
+
+describe('8.12.3 offline delivery events (17.2 delivery handlers)', () => {
+  it('wrong code offline: REJECTED DELIVERY_CODE_INVALID and the attempt counter persists; collect APPLIED, replay DUPLICATE; missing target 404', async () => {
+    const rec = await apply({
+      clientEventId: ceid(),
+      type: 'DELIVERY_RECEIVE',
+      deviceRecordedAt: ago(30),
+      payload: { unitId: w.a101, courierName: 'Amazon', packageCount: 2 },
+    });
+    expect(rec).toMatchObject({ status: 'APPLIED', entityType: 'delivery' });
+    const row = (await Delivery.findByPk(rec.entityId!))!;
+    expect(row).toMatchObject({ offlineCaptured: true, packageCount: 2 });
+    const code = deliveryCode(row)!;
+    const wrong = await apply({
+      clientEventId: ceid(),
+      type: 'DELIVERY_COLLECT',
+      deviceRecordedAt: ago(20),
+      targetId: rec.entityId,
+      payload: {
+        method: 'CODE',
+        code: String((Number(code) + 1) % 10_000).padStart(4, '0'),
+        collectedByName: 'Riya',
+      },
+    });
+    expect(wrong).toMatchObject({ status: 'REJECTED', code: 'DELIVERY_CODE_INVALID' });
+    expect((await Delivery.findByPk(rec.entityId!))!.codeAttempts).toBe(1);
+    const collect = {
+      clientEventId: ceid(),
+      type: 'DELIVERY_COLLECT',
+      deviceRecordedAt: ago(10),
+      targetId: rec.entityId,
+      payload: { method: 'CODE', code, collectedByName: 'Riya Shah' },
+    };
+    expect(await apply(collect)).toMatchObject({ status: 'APPLIED', entityId: rec.entityId });
+    const done = (await Delivery.findByPk(rec.entityId!))!;
+    expect(done.status).toBe('COLLECTED');
+    // BR-17-58: the collection time is the device time, not the sync time
+    expect(Math.abs(done.collectedAt!.getTime() - Date.parse(collect.deviceRecordedAt))).toBeLessThan(1000);
+    expect(await apply(collect)).toMatchObject({ status: 'DUPLICATE', entityId: rec.entityId });
+    expect(
+      await apply({ ...collect, clientEventId: ceid(), targetId: undefined }),
+    ).toMatchObject({ status: 'REJECTED', code: 'DELIVERY_NOT_FOUND' });
+    expect(
+      await apply({
+        clientEventId: ceid(),
+        type: 'DELIVERY_RECEIVE',
+        deviceRecordedAt: ago(5),
+        payload: { unitId: w2.a101, courierName: 'Amazon' },
+      }),
+    ).toMatchObject({ status: 'REJECTED', code: 'UNIT_NOT_FOUND' });
   });
 });
 

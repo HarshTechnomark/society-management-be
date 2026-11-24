@@ -63,6 +63,8 @@ import { communicationInboxRoutes } from './modules/communication/communication.
 import { communicationPrefsRoutes } from './modules/communication/communication.prefs.routes';
 import { communicationPushRoutes } from './modules/communication/communication.push.routes';
 import { gateVisitorRoutes } from './modules/gate/gate.gatevisitors.routes';
+import { gateDeliveryRoutes } from './modules/gate/gate.gatedeliveries.routes';
+import { gateBootstrapRoutes } from './modules/gate/gate.bootstrap.routes';
 import { requestMetrics } from './modules/platform-ops/platform-ops.metrics';
 import { platformIpAllowlist } from './modules/platform-ops/platform-ops.ip-allowlist';
 import './modules/auth/auth.templates';
@@ -193,6 +195,8 @@ export function createApp(): Express {
   api.use(communicationPushRoutes);
   // module 16 (16.4): platform template registry, platform delivery log, messaging webhook
   api.use(communicationPlatformRoutes);
+  api.use(gateDeliveryRoutes); // module 17.2: gate deliveries and the unknown vehicle report (mounted before the visitor router)
+  api.use(gateBootstrapRoutes); // module 17.2: offline bootstrap and gate summary
   api.use(gateVisitorRoutes); // module 17.2: gate visitors, passes at the gate, deliveries, bootstrap and summary
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
