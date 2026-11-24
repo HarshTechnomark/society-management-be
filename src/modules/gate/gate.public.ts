@@ -17,13 +17,7 @@ import { CARD_OPEN, ENTITY, ERR, GATE_QUEUE, LIMIT } from './gate.constants';
 import { addForStaff, checkBlock, lift, matchBlacklist } from './gate.blacklist.core';
 import { applyGateEvent, registerFoundationEventHandlers } from './gate.events';
 import { cardDepositHooks, keyDepositHooksImpl } from './gate.cards.deposits';
-import {
-  ReadTimeoutError,
-  dailyStats,
-  incidentsReport,
-  visitorLogReport,
-  type GateDailyStat,
-} from './gate.incidents.reports';
+import { ReadTimeoutError, incidentsReport } from './gate.incidents.reports';
 import { gateExportProvider } from './gate.exports';
 import {
   countGuardDevices,
@@ -37,6 +31,7 @@ import { registerGateJobs } from './gate.jobs';
 import { registerGateTemplates } from './gate.notify.templates';
 import { assertGatePortsReady } from './gate.ports';
 import { PURGE_ORDER, PURGE_TABLES, purgeGate } from './gate.purge';
+import { notImplemented } from './gate.shared';
 import { getActive, getActiveForUnit } from './gate.sos.core';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
 
@@ -149,13 +144,33 @@ export type ListQ = {
   piiClass?: 'masked' | 'unmasked';
 };
 export const gateReports = {
-  /** 8.15 visitor log reader (part 17.4). */
-  visitorLog: (
-    societyId: number,
-    q: ListQ & { visitorType?: string; status?: string; unitId?: number },
-    opts: ReadOpts,
-  ) => visitorLogReport(societyId, q, opts),
-  /** 8.15 incidents reader (part 17.4). */
+  /** Part 17.3. */
+  async visitorLog(
+    _societyId: number,
+    _q: ListQ & { visitorType?: string; status?: string; unitId?: number },
+    _opts: ReadOpts,
+  ): Promise<{
+    rows: {
+      entryId: number;
+      date: string;
+      visitorName: string;
+      mobile: string | null;
+      visitorType: string;
+      unitLabel: string | null;
+      gate: string | null;
+      checkedInAt: string | null;
+      checkedOutAt: string | null;
+      status: string;
+      approvedVia: string | null;
+      guestCount: number;
+      vehicleNumber: string | null;
+    }[];
+    total: number;
+    totals?: { byType: Record<string, number> };
+  }> {
+    throw notImplemented('gateReports.visitorLog');
+  },
+  /** 8.15 incidents reader (part 17.4; `ReadTimeoutError` past `deadlineMs`). */
   incidents: (
     societyId: number,
     q: ListQ & { severity?: string; category?: string; status?: string },
@@ -163,9 +178,24 @@ export const gateReports = {
   ) => incidentsReport(societyId, q, opts),
 };
 export const gateStats = {
-  /** 8.15 daily counters for module 24 (part 17.4). */
-  daily: (societyId: number, from: string, to: string): Promise<GateDailyStat[]> =>
-    dailyStats(societyId, from, to),
+  /** Part 17.3. */
+  async daily(
+    _societyId: number,
+    _from: string,
+    _to: string,
+  ): Promise<
+    {
+      date: string;
+      entries: number;
+      byType: Record<string, number>;
+      deliveries: number;
+      sos: number;
+      incidents: number;
+      patrolScanPct: number | null;
+    }[]
+  > {
+    throw notImplemented('gateStats.daily');
+  },
 };
 export { ReadTimeoutError };
 

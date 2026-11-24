@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditLog, SecurityIncident, SosAlert, closeDb } from '../../../src/models';
-import { drainQueues } from '../../../src/lib/queue';
 import { events } from '../../helpers/auth';
 import { ceid, gateClient, gateMember, gateWorld, resetGate, type GateWorld } from '../../helpers/gate';
 
@@ -12,10 +11,8 @@ let resident2: C;
 let gate: C;
 let admin: C;
 
-afterAll(async () => {
-  await drainQueues();
-  await closeDb();
-});
+// the delayed `sos-escalate` jobs (60 s) are left to the worker teardown: draining them would outlast the hook timeout
+afterAll(closeDb);
 beforeAll(async () => {
   await resetGate();
   w = await gateWorld('STARTER');

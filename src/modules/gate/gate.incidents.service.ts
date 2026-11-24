@@ -52,14 +52,14 @@ export async function incidentDtos(rows: SecurityIncident[], t?: Transaction, wi
   const out = [];
   for (const r of rows) {
     const fileIds = gatePorts().files.list('security_incident', r.id);
-    const files = [];
-    if (withFiles)
-      for (const fileId of fileIds)
-        files.push({
-          fileId,
-          url: (await gatePorts().files.downloadUrl(fileId, 15))?.url ?? null,
-          name: null,
-        });
+    // the module 01 files port carries no file name yet: the evidence is named by its position
+    const files: { fileId: number; url: string | null; name: string }[] = [];
+    for (const [i, fileId] of fileIds.entries())
+      files.push({
+        fileId,
+        url: withFiles ? ((await gatePorts().files.downloadUrl(fileId, 15))?.url ?? null) : null,
+        name: `Evidence ${i + 1}`,
+      });
     const involved = (r.involvedUnitIds ?? []).map(Number);
     out.push({
       id: r.id,
@@ -86,7 +86,7 @@ export async function incidentDtos(rows: SecurityIncident[], t?: Transaction, wi
       closedByName: r.closedBy ? (users.get(r.closedBy) ?? null) : null,
       helpdeskTicketId: r.helpdeskTicketId,
       fileCount: fileIds.length,
-      files: withFiles ? files : fileIds.map(fileId => ({ fileId, url: null, name: null })),
+      files,
       version: r.version,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
