@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditLog, GuardDevice, GuardShift, Session, closeDb } from '../../../src/models';
 import { advance, now } from '../../../src/lib/clock';
 import { call, cookiesFrom, type Cookies } from '../../helpers/auth';
-import { as, idem, login, makeSociety, memberUser } from '../../helpers/access';
+import { as, idem, login, makeSociety, memberUser, resetLogins } from '../../helpers/access';
 import { gateDeviceRow, gateWorld, notifiedUsers, resetGate, type GateWorld } from '../../helpers/gate';
 import { hashPin } from '../../../src/modules/gate/gate.crypto';
 import { gatePortCalls } from '../../../src/modules/gate/gate.ports';
@@ -260,6 +260,11 @@ describe('17.1 PIN and shift login (8.4.1 to 8.4.3)', () => {
 });
 
 describe('17.1 admin shift actions, jobs and isolation', () => {
+  // the PIN lock test moved the clock past the access token lifetime: sign the admin in again
+  beforeAll(async () => {
+    resetLogins();
+    admin = as(await login(w.adminUser));
+  });
   it('list, move with a stale version, cancel, force end (sessions revoked)', async () => {
     const list = await admin('get', '/security/guard-shifts', undefined, {
       query: { from: iso(-24 * 60 * MIN), to: iso(24 * 60 * MIN) },
