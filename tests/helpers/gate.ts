@@ -4,6 +4,7 @@ import {
   InboxItem,
   MemberGrant,
   Notification,
+  NotificationTemplate,
   Permission,
   Society,
   SocietyMember,
@@ -18,6 +19,8 @@ import { createNode } from '../../src/modules/society-setup/society-setup.locati
 import { setGatePorts } from '../../src/modules/gate/gate.ports';
 import { registerGate } from '../../src/modules/gate/gate.public';
 import { deviceTokenHash } from '../../src/modules/gate/gate.crypto';
+import { NOTIFY } from '../../src/modules/gate/gate.constants';
+import { dropTemplateCache } from '../../src/modules/communication/communication.templates';
 import type { GateSite } from '../../src/modules/gate/gate.types';
 import type { Ctx } from '../../src/types/context';
 import { systemCtx } from '../../src/types/context';
@@ -34,6 +37,11 @@ export async function resetGate(): Promise<void> {
   registerResidents();
   registerGate();
   placeholderFiles.clear();
+  // notification_templates is a platform seed that resetAll() keeps, so a pool database can hold `gate.*` rows written by older code or edited by
+  // another file (a stale `gate.sos_raised` row failed the SOS inbox-title check on one pool only); dropping them lets the lazy path (`ensureKey`)
+  // re-create each row from the current definitions on first use
+  await NotificationTemplate.destroy({ where: { templateKey: Object.values(NOTIFY) } });
+  dropTemplateCache();
   setNow('2026-11-01T04:30:00Z');
 }
 

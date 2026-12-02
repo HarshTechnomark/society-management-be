@@ -130,6 +130,10 @@ import { PatrolScan } from './patrol-scan.model';
 import { SosAlert } from './sos-alert.model';
 import { AccessCard } from './access-card.model';
 import { KeyRegisterEntry } from './key-register-entry.model';
+import { Amenity } from './amenity.model';
+import { AmenityRule } from './amenity-rule.model';
+import { AmenityBlackout } from './amenity-blackout.model';
+import { Booking } from './booking.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -276,6 +280,10 @@ const models = {
   SosAlert,
   AccessCard,
   KeyRegisterEntry,
+  Amenity,
+  AmenityRule,
+  AmenityBlackout,
+  Booking,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -654,6 +662,20 @@ AccessCard.belongsTo(AccessCard, { as: 'replaces', foreignKey: 'replacesCardId' 
 KeyRegisterEntry.belongsTo(Unit, { foreignKey: 'unitId' });
 KeyRegisterEntry.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
 
+// Module 18 associations (section 7). `coverPhotoFileId` is a plain id (module 01 owns `files`); invoices, deposits, orders and approval
+// requests are read through modules 11, 13, 12 and 14.
+Amenity.hasOne(AmenityRule, { as: 'rules', foreignKey: 'amenityId' });
+Amenity.hasMany(AmenityBlackout, { foreignKey: 'amenityId' });
+Amenity.hasMany(Booking, { foreignKey: 'amenityId' });
+Amenity.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
+AmenityRule.belongsTo(Amenity, { foreignKey: 'amenityId' });
+AmenityBlackout.belongsTo(Amenity, { foreignKey: 'amenityId' });
+AmenityBlackout.hasMany(Booking, { foreignKey: 'blackoutId' });
+Booking.belongsTo(Amenity, { foreignKey: 'amenityId' });
+Booking.belongsTo(AmenityBlackout, { foreignKey: 'blackoutId' });
+Booking.belongsTo(Unit, { foreignKey: 'unitId' });
+Booking.belongsTo(User, { as: 'bookedBy', foreignKey: 'bookedByUserId' });
+
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
 export {
@@ -787,6 +809,10 @@ export {
   SosAlert,
   AccessCard,
   KeyRegisterEntry,
+  Amenity,
+  AmenityRule,
+  AmenityBlackout,
+  Booking,
 };
 
 export async function closeDb(): Promise<void> {

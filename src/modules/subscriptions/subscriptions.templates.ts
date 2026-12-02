@@ -2,7 +2,7 @@ import { registerTemplates, type NotifyChannel, type Template } from '../../lib/
 
 /**
  * Module 04 notification templates (section 10) for the temporary `lib/notify.ts`; module 16 owns them later.
- * In-app delivery is not sent by the stand-in, so in-app-only templates render nothing.
+ * Module 16 builds the inbox item and the push from the e-mail subject and text (else the SMS), so push-only templates return `mail()` too.
  */
 const t = (channels: NotifyChannel[], render: Template['render']): Template => ({
   channels,
@@ -48,8 +48,10 @@ registerTemplates({
   'subscription.addon_purchased': t(['EMAIL'], d =>
     mail('Add-on purchased', `${d.addonName} was added to your subscription.`),
   ),
-  'subscription.addon_activated': t(['PUSH'], () => ({})),
-  'subscription.addon_ended': t(['PUSH'], () => ({})),
+  'subscription.addon_activated': t(['PUSH'], d =>
+    mail('Add-on active', `The add-on ${d.addonCode} is now active.`),
+  ),
+  'subscription.addon_ended': t(['PUSH'], d => mail('Add-on ended', `The add-on ${d.addonCode} has ended.`)),
   'subscription.usage_threshold': t(['EMAIL'], d =>
     mail(
       `${d.pct} % of a plan limit used`,

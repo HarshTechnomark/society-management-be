@@ -3,6 +3,7 @@ import { paymentGateway } from '../../adapters';
 import type { PaymentGateway } from '../../adapters/payments/payment-gateway';
 import { logger } from '../../lib/logger';
 import { notify } from '../../lib/notify';
+import './payments.templates'; // section 10 templates of every send below (module 16 404s an unregistered key)
 import type { Ctx } from '../../types/context';
 import { engineApprovals } from '../billing/billing.ports';
 import type {

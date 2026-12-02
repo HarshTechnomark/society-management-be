@@ -71,6 +71,7 @@ registerTemplates({
     const text = `Level ${level} escalation: ${ref(d)}${where(d)} breached its service level (${str(d.ruleName)}).`;
     return {
       link: str(d.link),
+      inApp: { title: `Escalation level ${level}: ${str(d.ticketNo)}`, body: text },
       ...(level >= 3 ? { sms: text } : {}),
       ...(level >= 2
         ? {

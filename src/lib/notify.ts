@@ -26,6 +26,8 @@ export interface RenderedMessage {
   email?: { subject: string; text: string; html?: string };
   whatsappParams?: string[];
   link?: string;
+  /** Module 16 inbox and push text when the message renders no e-mail or SMS for this data (else the key would be the title). */
+  inApp?: { title: string; body: string };
 }
 export interface Template {
   channels: NotifyChannel[];

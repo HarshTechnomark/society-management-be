@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { NotificationTemplate } from '../../../src/models';
-import { hasTemplate } from '../../../src/lib/notify';
+import { getLegacyTemplate, hasTemplate, legacyTemplateKeys } from '../../../src/lib/notify';
+import { NOTIFY as PAYMENTS_NOTIFY } from '../../../src/modules/payments/payments.constants';
 import { NOTIFY, TEMPLATE_CATEGORIES } from '../../../src/modules/communication/communication.constants';
 import {
   FAKE_DLT_ID,
@@ -194,9 +195,10 @@ describe('the registry of every module (10.2) and templates:sync (BR-16-50)', ()
     const otp = (await NotificationTemplate.findOne({ where: { templateKey: 'auth.otp' } }))!;
     expect(otp.smsDltTemplateId).toBe(FAKE_DLT_ID);
     const future = (await NotificationTemplate.findOne({
-      where: { templateKey: 'gate.visitor_approval_request' },
+      // a module that is not built yet; built modules (17, 18) register their own text on import
+      where: { templateKey: 'governance.meeting_notice' },
     }))!;
-    expect(future).toMatchObject({ inAppTitle: null, module: '17', deliveryClass: 'TRANSACTIONAL' });
+    expect(future).toMatchObject({ inAppTitle: null, module: '22', deliveryClass: 'STANDARD' });
   });
   it('an inactive key throws TEMPLATE_NOT_FOUND, an inactive locale falls back to en-IN', async () => {
     await syncTemplates();
@@ -215,6 +217,52 @@ describe('the registry of every module (10.2) and templates:sync (BR-16-50)', ()
     await getTemplate(NOTIFY.noticePublished);
     expect(await NotificationTemplate.count({ where: { templateKey: NOTIFY.noticePublished } })).toBe(3);
     expect(hasTemplate('auth.otp')).toBe(true);
+  });
+});
+
+describe('stand-in templates of modules 02 to 15 are complete (browser test of module 18)', () => {
+  it('every section 10 key of module 12 is registered: no TEMPLATE_NOT_FOUND for payments.receipt_issued and the rest', async () => {
+    for (const key of Object.values(PAYMENTS_NOTIFY)) {
+      expect(hasTemplate(key), key).toBe(true);
+      const tpl = await getTemplate(key);
+      expect(tpl.meta.module, key).toBe('12');
+    }
+    const receipt = await getTemplate('payments.receipt_issued');
+    expect(receipt.meta.deliveryClass).toBe('TRANSACTIONAL');
+    expect(renderTemplate(receipt, { receiptNo: 'RCP-0001', amountPaise: 250_000 }).inApp?.title).toBe(
+      'Receipt RCP-0001',
+    );
+  });
+
+  it('no stand-in template shows its raw key as the inbox title (access.invitation_accepted rendered nothing)', () => {
+    registerApprovalTemplates();
+    // any variable reads as "1": enough for every render() to produce text
+    const data = new Proxy({}, { get: (_t, k) => (typeof k === 'string' ? '1' : undefined) }) as Record<
+      string,
+      unknown
+    >;
+    const bare: string[] = [];
+    for (const key of legacyTemplateKeys()) {
+      let r: ReturnType<typeof renderTemplate>;
+      try {
+        r = renderTemplate({ key, legacy: getLegacyTemplate(key)! } as never, data);
+      } catch {
+        continue; // needs list-shaped data (e.g. platform `components`): it renders text, not `{}`
+      }
+      if (!r.inApp?.title || r.inApp.title === key) bare.push(key);
+    }
+    expect(bare).toEqual([]);
+    const accepted = renderTemplate(
+      {
+        key: 'access.invitation_accepted',
+        legacy: getLegacyTemplate('access.invitation_accepted')!,
+      } as never,
+      { inviteeName: 'Asha' },
+    );
+    expect(accepted.inApp).toEqual({
+      title: 'Invitation accepted',
+      body: 'Asha accepted your invitation and joined.',
+    });
   });
 });
 
