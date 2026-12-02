@@ -156,6 +156,7 @@ export const slotList = z
     locationNodeId: idStr.optional(),
     isEvCharging: bool.optional(),
     allotted: bool.optional(),
+    offerable: bool.optional(),
     unitId: idStr.optional(),
     q: z
       .string()

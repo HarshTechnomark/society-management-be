@@ -138,6 +138,8 @@ export interface SlotItemDto {
   mapY?: number | null;
   status: SlotStatus;
   version: number;
+  /** An OFFERED waitlist entry holds the slot (BR-19-18); README deviation, not in 8.2. */
+  onOffer: boolean;
   current: {
     allotmentId: number;
     tenure: Tenure;

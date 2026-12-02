@@ -313,14 +313,46 @@ describe('GET list, detail, summary, map, occupancy (8.2, 9.4)', () => {
     const all = await w.c('get', '/parking/slots', undefined, { query: { q: 'ls-', sortOrder: 'asc' } });
     expect(all.body.data.map((x: { slotCode: string }) => x.slotCode)).toEqual(['LS-1', 'LS-2']);
     expect(all.body.pagination).toMatchObject({ page: 1, total: 2 });
-    // a slot whose holder starts later (SCHEDULED) is neither allotted today nor free (README deviation on `allotted=false`)
+    // spec 8.2 `allotted=false` = free today (as the summary): a slot whose holder starts later (SCHEDULED) is free today
     const later = await mkSlot(w, 'LS-3');
     const sched = await allot(w, later.id, 2, { fromDate: '2027-06-01' });
     expect(sched).toMatchObject({ status: 'SCHEDULED' });
-    const taken = await w.c('get', '/parking/slots', undefined, { query: { q: 'LS', allotted: 'true' } });
-    expect(taken.body.data.map((x: { slotCode: string }) => x.slotCode)).toEqual(['LS-1']);
-    const free = await w.c('get', '/parking/slots', undefined, { query: { q: 'LS', allotted: 'false' } });
-    expect(free.body.data.map((x: { slotCode: string }) => x.slotCode)).toEqual(['LS-2']);
+    const offered = await mkSlot(w, 'LS-4');
+    const entry = await ParkingWaitlist.create({
+      societyId: w.sid,
+      unitId: w.units[2]!.id,
+      vehicleClass: 'FOUR_WHEELER',
+      priorityGroup: 'NO_SLOT',
+      queuedAt: new Date(),
+      status: 'OFFERED',
+      offeredSlotId: offered.id,
+      offerSource: 'DRAW',
+      offeredAt: new Date(),
+      offerExpiresAt: new Date(Date.now() + 86_400_000),
+      createdBy: null,
+      updatedBy: null,
+    } as never);
+    const codes = (r: { body: { data: { slotCode: string }[] } }) => r.body.data.map(x => x.slotCode);
+    const list = (query: Record<string, string>) =>
+      w.c('get', '/parking/slots', undefined, { query: { q: 'LS', sortOrder: 'asc', ...query } });
+    expect(codes(await list({ allotted: 'true' }))).toEqual(['LS-1']);
+    expect(codes(await list({ allotted: 'false' }))).toEqual(['LS-2', 'LS-3', 'LS-4']);
+    // the Offer slot and Run lottery pickers: no holder today or later and not on an open offer (BR-19-12, BR-19-18)
+    expect(codes(await list({ offerable: 'true' }))).toEqual(['LS-2']);
+    expect(codes(await list({ offerable: 'false' }))).toEqual(['LS-1', 'LS-3', 'LS-4']);
+    expect(codes(await list({ allotted: 'false', offerable: 'true' }))).toEqual(['LS-2']);
+    const flags = (await list({})).body.data.map((x: { slotCode: string; onOffer: boolean }) => [
+      x.slotCode,
+      x.onOffer,
+    ]);
+    expect(flags).toEqual([
+      ['LS-1', false],
+      ['LS-2', false],
+      ['LS-3', false],
+      ['LS-4', true],
+    ]);
+    expect((await list({ offerable: 'maybe' })).status).toBe(400);
+    await entry.update({ status: 'WITHDRAWN' } as never); // frees the flat's one open entry for the later tests
     const mine = await w.c('get', '/parking/slots', undefined, { query: { unitId: String(w.units[1]!.id) } });
     expect(mine.body.data.map((x: { id: number }) => x.id)).toContain(s.id);
     expect((await w.c('get', '/parking/slots', undefined, { query: { sortBy: 'nope' } })).status).toBe(400);

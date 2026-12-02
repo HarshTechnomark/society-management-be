@@ -55,6 +55,12 @@ export async function slotItemDtos(
     order: [['id', 'ASC']],
     transaction: o.t,
   });
+  const offered = await ParkingWaitlist.findAll({
+    where: { societyId, offeredSlotId: { [Op.in]: ids }, status: 'OFFERED' },
+    attributes: ['offeredSlotId'],
+    transaction: o.t,
+  });
+  const onOffer = new Set(offered.map(w => w.offeredSlotId));
   const labels = await unitLabels(societyId, [...live.map(a => a.unitId), ...slots.map(s => s.unitId)], o.t);
   const locs = await locationLabels(
     societyId,
@@ -80,6 +86,7 @@ export async function slotItemDtos(
       isEvCharging: Boolean(s.isEvCharging),
       status: s.status,
       version: s.version,
+      onOffer: onOffer.has(s.id),
       current: holder
         ? {
             allotmentId: holder.id,

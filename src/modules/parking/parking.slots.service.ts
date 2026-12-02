@@ -211,12 +211,19 @@ export async function listSlots(
   const holderToday = `EXISTS (SELECT 1 FROM slot_allotments a WHERE a.societyId = s.societyId AND a.slotId = s.id AND a.status = 'ACTIVE'
       AND a.tenure IN ('OWNED','SOCIETY_ALLOTTED') AND a.parentAllotmentId IS NULL AND a.fromDate <= :today
       AND (a.toDate IS NULL OR a.toDate >= :today))`;
-  // `false` = free for a new allotment: no holder row ACTIVE today and none SCHEDULED to start later (README deviation; spec 8.2 says
-  // "free today", but a slot with a future holder cannot be offered, drawn or allotted open-ended, BR-19-12 / BR-19-54)
+  // `offerable=true` = a slot the Offer and Run lottery pickers may use: no holder row ACTIVE or SCHEDULED from today on (BR-19-12,
+  // BR-19-54) and not held by an OFFERED waitlist entry (BR-19-18). README deviation (not in 8.2).
   const heldOrScheduled = `EXISTS (SELECT 1 FROM slot_allotments a WHERE a.societyId = s.societyId AND a.slotId = s.id
       AND a.status IN ('SCHEDULED','ACTIVE') AND a.tenure IN ('OWNED','SOCIETY_ALLOTTED') AND a.parentAllotmentId IS NULL
       AND (a.toDate IS NULL OR a.toDate >= :today))`;
-  if (q.allotted !== undefined) and.push(q.allotted ? holderToday : `NOT ${heldOrScheduled}`);
+  const onOffer = `EXISTS (SELECT 1 FROM parking_waitlist w WHERE w.societyId = s.societyId AND w.offeredSlotId = s.id
+      AND w.status = 'OFFERED')`;
+  // spec 8.2: `true` = an ACTIVE holder allotment today, `false` = free today (the summary's `free` meaning)
+  if (q.allotted !== undefined) and.push(q.allotted ? holderToday : `NOT ${holderToday}`);
+  if (q.offerable !== undefined)
+    and.push(
+      q.offerable ? `NOT ${heldOrScheduled} AND NOT ${onOffer}` : `(${heldOrScheduled} OR ${onOffer})`,
+    );
   if (q.unitId !== undefined) {
     and.push(`EXISTS (SELECT 1 FROM slot_allotments u WHERE u.societyId = s.societyId AND u.slotId = s.id AND u.unitId = :unitId
       AND u.status = 'ACTIVE' AND u.tenure <> 'GUEST' AND u.fromDate <= :today AND (u.toDate IS NULL OR u.toDate >= :today))`);
