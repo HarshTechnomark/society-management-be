@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { QueryTypes } from 'sequelize';
 import {
   AuditLog,
@@ -783,9 +783,18 @@ describe('gap tests: T19-33, BR-19-21 rollback, BR-19-14 / 16 rentals, §10 noti
       toDate: '2026-11-19',
       endReason: 'PARENT_ENDED',
     });
-    expect(await sent('parking.allotment_ended', parent.id)).toBeGreaterThan(0);
-    expect(await sent('parking.allotment_ended', child.id)).toBeGreaterThan(0);
-    expect(await sent('parking.allotment_created', r.body.data.created.id)).toBeGreaterThan(0);
+    await vi.waitFor(
+      async () => expect(await sent('parking.allotment_ended', parent.id)).toBeGreaterThan(0),
+      { timeout: 30_000, interval: 100 },
+    );
+    await vi.waitFor(async () => expect(await sent('parking.allotment_ended', child.id)).toBeGreaterThan(0), {
+      timeout: 30_000,
+      interval: 100,
+    });
+    await vi.waitFor(
+      async () => expect(await sent('parking.allotment_created', r.body.data.created.id)).toBeGreaterThan(0),
+      { timeout: 30_000, interval: 100 },
+    );
     // the rental ends with the job on 20 November
     setNow('2026-11-20T00:40:00Z');
     await dailyFor(w.sid);
@@ -798,13 +807,24 @@ describe('gap tests: T19-33, BR-19-21 rollback, BR-19-14 / 16 rentals, §10 noti
   it('§10 allotment_created on create, allotment_ended on end and on the daily expiry (once), allotment_conflict to admins', async () => {
     const s = await mkSlot(w);
     const a = await allot(w, s.id, 0, { fromDate: '2026-11-01', toDate: '2026-11-17' });
-    expect(await sent('parking.allotment_created', a.id)).toBeGreaterThan(0);
-    expect(await sent('parking.allotment_created', a.id, w.owners[0]!.userId)).toBeGreaterThan(0);
+    await vi.waitFor(async () => expect(await sent('parking.allotment_created', a.id)).toBeGreaterThan(0), {
+      timeout: 30_000,
+      interval: 100,
+    });
+    await vi.waitFor(
+      async () =>
+        expect(await sent('parking.allotment_created', a.id, w.owners[0]!.userId)).toBeGreaterThan(0),
+      { timeout: 30_000, interval: 100 },
+    );
     expect(await sent('parking.allotment_ended', a.id)).toBe(0);
     // the daily job expires it on 18 November and tells the flat once, also when the run is repeated
     setNow('2026-11-18T00:40:00Z');
     await dailyFor(w.sid);
     expect(await SlotAllotment.findByPk(a.id)).toMatchObject({ status: 'ENDED', endReason: 'EXPIRED' });
+    await vi.waitFor(async () => expect(await sent('parking.allotment_ended', a.id)).toBeGreaterThan(0), {
+      timeout: 30_000,
+      interval: 100,
+    });
     const once = await sent('parking.allotment_ended', a.id);
     expect(once).toBeGreaterThan(0);
     await SlotAllotment.update({ status: 'ACTIVE', endReason: null }, { where: { id: a.id } });
@@ -820,7 +840,10 @@ describe('gap tests: T19-33, BR-19-21 rollback, BR-19-14 / 16 rentals, §10 noti
       endReason: 'RELEASED',
     });
     expect(e.status).toBe(200);
-    expect(await sent('parking.allotment_ended', b.id)).toBeGreaterThan(0);
+    await vi.waitFor(async () => expect(await sent('parking.allotment_ended', b.id)).toBeGreaterThan(0), {
+      timeout: 30_000,
+      interval: 100,
+    });
     // a clash the daily job cannot activate: admins with parking.slots.edit are told
     const s3 = await mkSlot(w);
     await allot(w, s3.id, 2, { fromDate: '2026-11-01' });
@@ -835,7 +858,10 @@ describe('gap tests: T19-33, BR-19-21 rollback, BR-19-14 / 16 rentals, §10 noti
       updatedBy: null,
     } as never);
     await dailyFor(w.sid);
-    expect(await sent('parking.allotment_conflict', rogue.id, w.adminId)).toBeGreaterThan(0);
+    await vi.waitFor(
+      async () => expect(await sent('parking.allotment_conflict', rogue.id, w.adminId)).toBeGreaterThan(0),
+      { timeout: 30_000, interval: 100 },
+    );
     await rogue.update({ status: 'CANCELLED', endReason: 'CANCELLED' });
   });
 

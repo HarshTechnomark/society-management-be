@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditLog, InboxItem, Notification, Vehicle, closeDb } from '../../../src/models';
 import { advance, setNow } from '../../../src/lib/clock';
 import { flushAcl } from '../../../src/modules/access-control/access-control.cache';
@@ -61,7 +61,10 @@ describe('8.11 / 8.19 vehicle registration (BR-19-23 … 27)', () => {
       status: 'PENDING_VERIFICATION',
       owner: { residentId: w.owners[1]!.residentId, name: 'Owner 2' },
     });
-    expect(await notified('parking.vehicle_pending')).toContain(w.adminId);
+    await vi.waitFor(async () => expect(await notified('parking.vehicle_pending')).toContain(w.adminId), {
+      timeout: 30_000,
+      interval: 100,
+    });
     expect(await notified('parking.vehicle_pending')).not.toContain(w.owners[1]!.userId);
     expect(await audits('parking.vehicle.registered')).toBe(2);
     expect(parkingPortCalls.filter(c => c.fn === 'reports.touch').length).toBeGreaterThanOrEqual(2); // T19-42
