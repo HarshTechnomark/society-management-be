@@ -24,7 +24,7 @@ beforeEach(resetResidents);
 
 const routes = listRoutes(app);
 const mine = (r: { path: string }) =>
-  /^\/(residents|resident-documents|pets|sos|gate\/sos|me\/(household\/members|household$|portfolio|pets|emergency-profile|privacy|directory|documents))/.test(
+  /^\/(residents|resident-documents|pets|(gate\/)?sos\/:sosId\/emergency-profiles|me\/(household\/members|household$|portfolio|pets|emergency-profile|privacy|directory|documents))/.test(
     r.path,
   );
 

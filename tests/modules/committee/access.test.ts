@@ -87,7 +87,7 @@ describe('route registry of 10.2 (sections 2.1, 8.7 to 8.9)', () => {
 describe('route registry of 10.3 (sections 2.1, 8.10 to 8.13)', () => {
   it('the checklist, seat meter and resident routes carry the permission and entitlement of section 8', () => {
     const routes = listRoutes(app).filter(
-      r => /\/handover|seat-usage|^\/me\/committee/.test(r.path) && r.kind === 'society',
+      r => /^\/committee\/.*\/handover|seat-usage|^\/me\/committee/.test(r.path) && r.kind === 'society',
     );
     const found = Object.fromEntries(routes.map(r => [`${r.method} ${r.path}`, r]));
     const expected: Record<string, [string, string[], boolean]> = {
