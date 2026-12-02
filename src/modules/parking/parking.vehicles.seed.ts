@@ -10,7 +10,8 @@ import { todayIn } from './parking.time';
 /**
  * Part 19.2 demo seed (7.8, `sky-heights` only): 95 vehicles (80 ACTIVE, 6 PENDING_VERIFICATION including one OTHER-format temporary number,
  * 2 BLOCKED, 7 INACTIVE), 70 stickers and 2 RFID tags on ACTIVE vehicles. Every flat gets one car; the first 23 flats also a two-wheeler.
- * Owners are the flats' first linked residents. Idempotent (skipped when the society already has vehicles); development only.
+ * Owners are the flats' current OWNER residents (else the first CO_OWNER, else the first linked resident). Idempotent (skipped when the
+ * society already has vehicles); development only.
  */
 const TOTAL = 95;
 const STATUS_PLAN: { status: VehicleStatus; n: number }[] = [
@@ -44,8 +45,11 @@ export async function seedVehiclesFor(societyId: number): Promise<ParkingSeedRep
     where: { societyId, unitId: { [Op.in]: flats.map(f => f.id!) }, toDate: null },
     order: [['id', 'ASC']],
   });
+  // the flat's current OWNER (then CO_OWNER, then the first other link): never a family member or tenant linked before a new owner
+  const rank = (r: string) => ['OWNER', 'CO_OWNER'].indexOf(r) + 1 || 9;
   const ownerOf = new Map<number, number>();
-  for (const l of links) if (!ownerOf.has(l.unitId)) ownerOf.set(l.unitId, l.residentId);
+  for (const l of [...links].sort((a, b) => rank(a.relation) - rank(b.relation) || a.id! - b.id!))
+    if (!ownerOf.has(l.unitId)) ownerOf.set(l.unitId, l.residentId);
   const today = todayIn(now());
   const yy = yearYYOf(today);
   const statuses = STATUS_PLAN.flatMap(p => Array.from({ length: p.n }, () => p.status));
@@ -53,7 +57,12 @@ export async function seedVehiclesFor(societyId: number): Promise<ParkingSeedRep
   for (let i = 0; plan.length < TOTAL; i++) {
     const f = flats[i % flats.length]!;
     if (i < flats.length) plan.push({ unitId: f.id!, vehicleClass: 'FOUR_WHEELER', i: plan.length });
-    else plan.push({ unitId: flats[i - flats.length]!.id!, vehicleClass: 'TWO_WHEELER', i: plan.length });
+    else
+      plan.push({
+        unitId: flats[(i - flats.length) % flats.length]!.id!,
+        vehicleClass: 'TWO_WHEELER',
+        i: plan.length,
+      });
   }
   let stickers = 0;
   let rfid = 0;

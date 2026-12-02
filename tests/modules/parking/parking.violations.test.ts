@@ -658,6 +658,12 @@ describe('gap fixes: step-up, guards, locations, escalation reporter, rate limit
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       expect(r.body.data.status).toBe('OPEN');
       expect(await toldAbout('parking.violation_unidentified', r.body.data.id)).toEqual([w.guardId]);
+      const inbox = await InboxItem.findOne({
+        where: { templateKey: 'parking.violation_unidentified', sourceId: r.body.data.id, userId: w.guardId },
+      });
+      expect(inbox!.body).toBe(
+        'A vehicle at Unreadable lane could not be matched to a flat. Please check it.',
+      );
       // a matched plate is not "unidentified"
       const m = await adminReport({
         violationType: 'OTHER',

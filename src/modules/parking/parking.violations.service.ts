@@ -36,6 +36,7 @@ import {
   type ViolationStatus,
   type ViolationType,
 } from './parking.constants';
+import { violationTextVars } from './parking.notify.templates';
 import { notifyNoNulls } from './parking.guest.service';
 import { violationAdminDtos, violationCreateDto, violationOffenderDtos } from './parking.dto';
 import { parkingPorts } from './parking.ports';
@@ -161,6 +162,7 @@ async function notifyData(societyId: number, v: ParkingViolation, t?: Transactio
     slotCode,
     place,
     status: v.status,
+    ...violationTextVars(v.status, v.regNoDisplay ?? v.regNo),
   };
 }
 /** The offender flat is told (owner notice or, for a resident BLOCKING report, the high-priority blocking alert) plus the `unit:` event. */

@@ -108,6 +108,23 @@ describe('BR-19-23 registration numbers (T19-01, T19-02)', () => {
     expect(classifyPlate('MH12AB1234!', YY)).toBeNull();
     expect(classifyPlate('MH12AB12345678', YY)).toBeNull(); // 14 characters
   });
+  it('BR-19-23 four characters is the minimum: MH12 parses as a standard plate (district 1, number 0002); other text is OTHER', () => {
+    // the standard parse `^([A-Z]{2})([0-9]{1,2})([A-Z]{0,3})([0-9]{1,4})$` reads MH12 as MH + 1 + 2 (spec, literal)
+    expect(classifyPlate('MH12', YY)).toEqual({ regNo: 'MH010002', plateFormat: 'STANDARD' });
+    expect(normaliseRegNo('MH 12', { yearYY: YY, allowOther: false })).toEqual({
+      regNo: 'MH010002',
+      plateFormat: 'STANDARD',
+    });
+    expect(classifyPlate('MH10', YY)).toBeNull(); // number 0000
+    expect(classifyPlate('ABCD', YY)).toEqual({ regNo: 'ABCD', plateFormat: 'OTHER' });
+    expect(normaliseRegNo('ABCD', { yearYY: YY, allowOther: true }).plateFormat).toBe('OTHER');
+    expect(code(() => normaliseRegNo('ABCD', { yearYY: YY, allowOther: false }))).toBe(
+      'PLATE_FORMAT_NOT_ALLOWED',
+    );
+    expect(code(() => normaliseRegNo('ABC', { yearYY: YY, allowOther: true }))).toBe(
+      'VEHICLE_NUMBER_INVALID',
+    );
+  });
   it('T19-02 BH year digits 20 and next year are not BH; OTHER when allowed, 422 when not', () => {
     expect(classifyPlate('20 BH 1234 AA', YY)!.plateFormat).toBe('OTHER');
     expect(classifyPlate('27 BH 1234 AA', YY)!.plateFormat).toBe('OTHER');

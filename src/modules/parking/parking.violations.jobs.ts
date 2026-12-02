@@ -15,6 +15,7 @@ import {
   RT,
   roomAdmin,
 } from './parking.constants';
+import { violationTextVars } from './parking.notify.templates';
 import { jobMayRun } from './parking.jobs';
 import { notifyNoNulls } from './parking.guest.service';
 import { escalationDue } from './parking.rules';
@@ -121,6 +122,7 @@ async function escalateOne(societyId: number, id: number): Promise<boolean> {
         slotCode,
         place: slotCode ?? loc ?? row.locationText ?? '',
         status: row.status,
+        ...violationTextVars(row.status, row.regNoDisplay ?? row.regNo),
       },
       { societyId, sourceType: ENTITY.violation, sourceId: row.id },
     );

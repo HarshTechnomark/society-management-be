@@ -1,7 +1,7 @@
 import { registerTemplates, type TemplateDefinition } from '../communication/communication.public';
 import type { Channel, DeliveryClass, TemplateCategory } from '../communication/communication.constants';
 import type { ChannelTexts, VariablesSchema } from '../communication/communication.types';
-import { MODULE_NO, NOTIFY } from './parking.constants';
+import { MODULE_NO, NOTIFY, type ViolationStatus } from './parking.constants';
 
 /**
  * Section 10: the 26 `parking.*` templates, registered in module 16's registry (module key `19`) when this file is imported (`parking.public.ts`
@@ -84,6 +84,10 @@ const violationVars: VariablesSchema = {
   slotCode: s(20),
   place: s(120),
   status: s(16),
+  statusLabel: s(40),
+  statusLabelHi: s(40),
+  vehicle: s(40),
+  vehicleHi: s(40),
 };
 const violationSample = {
   violationId: 4401,
@@ -93,7 +97,35 @@ const violationSample = {
   slotCode: 'B1-045',
   place: 'B1-045',
   status: 'OWNER_NOTIFIED',
+  statusLabel: 'sent to the vehicle owner',
+  statusLabelHi: 'वाहन मालिक को भेजी गई',
+  vehicle: 'Vehicle MH14XY9999',
+  vehicleHi: 'वाहन MH14XY9999',
 };
+
+/** Readable violation status for `parking.violation_update` (en, hi): the templates never show the raw enum. */
+const VIOLATION_STATUS_LABELS: Record<ViolationStatus, [string, string]> = {
+  OPEN: ['open', 'खुली'],
+  OWNER_NOTIFIED: ['sent to the vehicle owner', 'वाहन मालिक को भेजी गई'],
+  ACKNOWLEDGED: ['acknowledged by the vehicle owner', 'वाहन मालिक द्वारा स्वीकार की गई'],
+  ESCALATED: ['escalated to the society office', 'सोसाइटी कार्यालय को भेजी गई'],
+  RESOLVED: ['resolved', 'हल हो गई'],
+  DISMISSED: ['dismissed', 'खारिज कर दी गई'],
+};
+/**
+ * The text variables of the violation templates: `statusLabel` / `statusLabelHi` and `vehicle` / `vehicleHi` ("Vehicle MH12AB1234" or
+ * "A vehicle" when no plate was noted, so the unidentified text reads well either way).
+ */
+export function violationTextVars(status: ViolationStatus, regNo: string | null | undefined) {
+  const [statusLabel, statusLabelHi] = VIOLATION_STATUS_LABELS[status];
+  const plate = regNo?.trim();
+  return {
+    statusLabel,
+    statusLabelHi,
+    vehicle: plate ? `Vehicle ${plate}` : 'A vehicle',
+    vehicleHi: plate ? `वाहन ${plate}` : 'एक वाहन',
+  };
+}
 const waitVars: VariablesSchema = {
   waitlistId: num(true),
   unitLabel: s(30),
@@ -402,13 +434,13 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
     violationSample,
     {
       inAppTitle: 'Parking complaint {{violationNo}}',
-      inAppBody: 'A vehicle {{regNo}} at {{place}} could not be matched to a flat. Please check it.',
+      inAppBody: '{{vehicle}} at {{place}} could not be matched to a flat. Please check it.',
       pushTitle: 'Unidentified vehicle',
       pushBody: '{{violationNo}}: vehicle at {{place}}',
     },
     {
       inAppTitle: 'पार्किंग शिकायत {{violationNo}}',
-      inAppBody: '{{place}} पर वाहन {{regNo}} किसी फ्लैट से मेल नहीं खाता। कृपया जांचें।',
+      inAppBody: '{{place}} पर {{vehicleHi}} किसी फ्लैट से मेल नहीं खाता। कृपया जांचें।',
       pushTitle: 'अज्ञात वाहन',
       pushBody: '{{violationNo}}: {{place}} पर वाहन',
     },
@@ -421,15 +453,15 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
     violationSample,
     {
       inAppTitle: 'Update on {{violationNo}}',
-      inAppBody: 'Your parking complaint {{violationNo}} is now {{status}}.',
+      inAppBody: 'Your parking complaint {{violationNo}} is now {{statusLabel}}.',
       pushTitle: 'Parking complaint update',
-      pushBody: '{{violationNo}} is now {{status}}',
+      pushBody: '{{violationNo}} is now {{statusLabel}}',
     },
     {
       inAppTitle: '{{violationNo}} पर अपडेट',
-      inAppBody: 'आपकी पार्किंग शिकायत {{violationNo}} अब {{status}} है।',
+      inAppBody: 'आपकी पार्किंग शिकायत {{violationNo}} अब {{statusLabelHi}} है।',
       pushTitle: 'पार्किंग शिकायत अपडेट',
-      pushBody: '{{violationNo}} अब {{status}} है',
+      pushBody: '{{violationNo}} अब {{statusLabelHi}} है',
     },
   ),
   def(

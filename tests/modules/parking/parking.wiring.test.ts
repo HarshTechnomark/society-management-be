@@ -15,7 +15,15 @@ import {
 import { codeDefinitions } from '../../../src/modules/communication/communication.public';
 import { exportProviders } from '../../../src/modules/societies/societies.exports';
 import { residentPorts } from '../../../src/modules/residents/residents.ports';
-import { ERR, NOTIFY, PARKING_QUEUE } from '../../../src/modules/parking/parking.constants';
+import {
+  ERR,
+  NOTIFY,
+  PARKING_QUEUE,
+  VIOLATION_STATUSES,
+  type ViolationStatus,
+} from '../../../src/modules/parking/parking.constants';
+import { violationTextVars } from '../../../src/modules/parking/parking.notify.templates';
+import { renderText } from '../../../src/modules/communication/communication.render';
 import { exportRow, PARKING_TABLES } from '../../../src/modules/parking/parking.exports';
 import { parkingUnitGuard } from '../../../src/modules/parking/parking.hooks';
 import { lifecycle } from '../../../src/modules/parking/parking.lifecycle';
@@ -23,6 +31,8 @@ import { parkingPortCalls, parkingPorts } from '../../../src/modules/parking/par
 import { guestParking, parking, parkingReports, vehicles } from '../../../src/modules/parking/parking.public';
 import { purgeParking } from '../../../src/modules/parking/parking.purge';
 import { seedSlotsFor } from '../../../src/modules/parking/parking.seed';
+import { seedVehiclesFor } from '../../../src/modules/parking/parking.vehicles.seed';
+import { residentUser } from '../../helpers/residents';
 import {
   assertSlotFree,
   holdsSlotOfClass,
@@ -137,6 +147,49 @@ describe('module 19 foundation wiring', () => {
     ]);
     for (const d of [defs.get(NOTIFY.violationOwner)!, defs.get(NOTIFY.blockingAlert)!])
       expect(Object.keys(d.variables).filter(v => /report/i.test(v))).toEqual([]); // BR-19-44
+  });
+
+  it('section 10: violation_update shows a readable status and violation_unidentified reads well with and without a plate', () => {
+    const defs = new Map(codeDefinitions().map(d => [d.key, d]));
+    const text = (key: string, locale: 'en-IN' | 'hi-IN', status: ViolationStatus, regNo: string | null) => {
+      const d = defs.get(key)!;
+      const data = {
+        violationNo: 'PVL/2026-27/000001',
+        place: 'B1-045',
+        status,
+        regNo: regNo ?? '',
+        ...violationTextVars(status, regNo),
+      };
+      return renderText(d.text[locale]!.inAppBody!, d.variables, data);
+    };
+    expect(text(NOTIFY.violationUpdate, 'en-IN', 'ACKNOWLEDGED', 'MH12AB1234')).toBe(
+      'Your parking complaint PVL/2026-27/000001 is now acknowledged by the vehicle owner.',
+    );
+    expect(text(NOTIFY.violationUpdate, 'hi-IN', 'RESOLVED', null)).toBe(
+      'आपकी पार्किंग शिकायत PVL/2026-27/000001 अब हल हो गई है।',
+    );
+    for (const st of VIOLATION_STATUSES) {
+      for (const loc of ['en-IN', 'hi-IN'] as const)
+        expect(text(NOTIFY.violationUpdate, loc, st, null)).not.toContain(st);
+      const d = defs.get(NOTIFY.violationUpdate)!;
+      const push = renderText(d.text['en-IN']!.pushBody!, d.variables, {
+        violationNo: 'X',
+        ...violationTextVars(st, null),
+      });
+      expect(push).not.toContain(st);
+    }
+    expect(text(NOTIFY.violationUnidentified, 'en-IN', 'OPEN', '')).toBe(
+      'A vehicle at B1-045 could not be matched to a flat. Please check it.',
+    );
+    expect(text(NOTIFY.violationUnidentified, 'en-IN', 'OPEN', 'MH12AB1234')).toBe(
+      'Vehicle MH12AB1234 at B1-045 could not be matched to a flat. Please check it.',
+    );
+    expect(text(NOTIFY.violationUnidentified, 'hi-IN', 'OPEN', null)).toBe(
+      'B1-045 पर एक वाहन किसी फ्लैट से मेल नहीं खाता। कृपया जांचें।',
+    );
+    expect(text(NOTIFY.violationUnidentified, 'hi-IN', 'OPEN', 'MH12AB1234')).toBe(
+      'B1-045 पर वाहन MH12AB1234 किसी फ्लैट से मेल नहीं खाता। कृपया जांचें।',
+    );
   });
 
   it('section 13: export provider covers the six tables and drops the generated keys; settings 7.7 defaults', async () => {
@@ -515,6 +568,31 @@ describe('module 19 foundation wiring', () => {
       'files.link',
       'files.link',
     ]);
+  });
+
+  it("7.8 vehicle seed: each car belongs to the flat's current OWNER, not a family member or tenant linked earlier", async () => {
+    const x = await parkingWorld('STANDARD');
+    const flat = x.units[2]!.id;
+    const family = await residentUser(x.society, flat, {
+      relation: 'FAMILY',
+      familyRelation: 'SPOUSE',
+      name: 'Old Family',
+    });
+    // the first owner sold the flat: the family link is now older than the new owner's
+    await UnitResident.update({ toDate: '2026-11-16', endReason: 'SOLD', isPrimary: false } as never, {
+      where: { societyId: x.sid, unitId: flat, residentId: x.owners[2]!.residentId },
+    });
+    const buyer = await residentUser(x.society, flat, { name: 'New Owner' });
+    expect(await seedVehiclesFor(x.sid)).toMatchObject({ skipped: [] });
+    const owner = async (unitId: number) =>
+      (await Vehicle.findOne({
+        where: { societyId: x.sid, unitId, vehicleClass: 'FOUR_WHEELER' },
+        order: [['id', 'ASC']],
+      }))!.ownerResidentId;
+    expect(await owner(flat)).toBe(buyer.resident.id);
+    expect(await owner(flat)).not.toBe(family.resident.id);
+    expect(await owner(x.units[1]!.id)).toBe(x.owners[1]!.residentId); // the tenant of A-102 is not the owner
+    expect(await owner(x.units[0]!.id)).toBe(x.owners[0]!.residentId);
   });
 
   it('7.8 seed skeleton and section 13 purge: 90 slots (EV-01/02 AC_TYPE2 7.4 kW), idempotent; purge deletes every row incl. rentals', async () => {
