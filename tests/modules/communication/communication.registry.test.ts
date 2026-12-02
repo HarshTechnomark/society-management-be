@@ -194,9 +194,10 @@ describe('the registry of every module (10.2) and templates:sync (BR-16-50)', ()
     const otp = (await NotificationTemplate.findOne({ where: { templateKey: 'auth.otp' } }))!;
     expect(otp.smsDltTemplateId).toBe(FAKE_DLT_ID);
     const future = (await NotificationTemplate.findOne({
-      where: { templateKey: 'gate.visitor_approval_request' },
+      // a module that is not built yet; built modules (17, 18) register their own text on import
+      where: { templateKey: 'governance.meeting_notice' },
     }))!;
-    expect(future).toMatchObject({ inAppTitle: null, module: '17', deliveryClass: 'TRANSACTIONAL' });
+    expect(future).toMatchObject({ inAppTitle: null, module: '22', deliveryClass: 'STANDARD' });
   });
   it('an inactive key throws TEMPLATE_NOT_FOUND, an inactive locale falls back to en-IN', async () => {
     await syncTemplates();
