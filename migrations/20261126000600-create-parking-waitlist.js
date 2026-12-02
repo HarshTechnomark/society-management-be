@@ -1,0 +1,91 @@
+'use strict';
+/**
+ * Module 19 section 7.6: `parking_waitlist` (entries and their lottery draw columns). `activeUnitClassKey` backs one WAITING or OFFERED entry per
+ * flat per vehicle class (BR-19-52). Queue position is computed on read (BR-19-53), never stored.
+ * Deviations (MySQL rules): `fk_pw_allotment` is ON DELETE RESTRICT, not SET NULL, because `allotmentId` is used by the CHECK `ck_pw_allotted`
+ * (MySQL refuses SET NULL on a column a CHECK reads; allotments are only deleted by the purge, which deletes this table first).
+ * `drawResultFileId` has no FK (module 01 keeps files outside MySQL).
+ */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE parking_waitlist (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        unitId BIGINT UNSIGNED NOT NULL,
+        vehicleClass VARCHAR(12) NOT NULL,
+        wantsEv TINYINT(1) NOT NULL DEFAULT 0,
+        preferCovered TINYINT(1) NOT NULL DEFAULT 0,
+        preferenceNote VARCHAR(200) NULL,
+        priorityGroup VARCHAR(12) NOT NULL,
+        status VARCHAR(10) NOT NULL DEFAULT 'WAITING',
+        queuedAt DATETIME(3) NOT NULL,
+        requestedByUserId BIGINT UNSIGNED NULL,
+        offeredSlotId BIGINT UNSIGNED NULL,
+        offerSource VARCHAR(6) NULL,
+        offeredAt DATETIME(3) NULL,
+        offerExpiresAt DATETIME(3) NULL,
+        overrideReason VARCHAR(200) NULL,
+        allotmentId BIGINT UNSIGNED NULL,
+        closedAt DATETIME(3) NULL,
+        closedReason VARCHAR(300) NULL,
+        drawRef VARCHAR(30) NULL,
+        drawSeed VARCHAR(120) NULL,
+        drawAlgorithm VARCHAR(12) NULL,
+        drawSnapshotHash CHAR(64) NULL,
+        drawHash CHAR(64) NULL,
+        drawRank SMALLINT UNSIGNED NULL,
+        drawSlotId BIGINT UNSIGNED NULL,
+        drawStatus VARCHAR(10) NULL,
+        drawnByUserId BIGINT UNSIGNED NULL,
+        drawnAt DATETIME(3) NULL,
+        drawResultFileId BIGINT UNSIGNED NULL,
+        drawDecidedBy BIGINT UNSIGNED NULL,
+        drawDecidedAt DATETIME(3) NULL,
+        drawRejectReason VARCHAR(300) NULL,
+        activeUnitClassKey VARCHAR(40) GENERATED ALWAYS AS (IF(status IN ('WAITING','OFFERED'), CONCAT(unitId, ':', vehicleClass), NULL)) STORED,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_pw_active (societyId, activeUnitClassKey),
+        KEY ix_pw_queue (societyId, vehicleClass, status, priorityGroup, queuedAt, id),
+        KEY ix_pw_draw (societyId, drawRef, drawRank),
+        KEY ix_pw_offer (societyId, status, offerExpiresAt),
+        KEY ix_pw_slot (offeredSlotId),
+        KEY ix_pw_unit (societyId, unitId),
+        KEY ix_pw_unit_fk (unitId),
+        KEY ix_pw_draw_slot (drawSlotId),
+        KEY ix_pw_allotment (allotmentId),
+        KEY ix_pw_requested_by (requestedByUserId),
+        KEY ix_pw_drawn_by (drawnByUserId),
+        KEY ix_pw_decided_by (drawDecidedBy),
+        KEY ix_pw_created_by (createdBy),
+        KEY ix_pw_updated_by (updatedBy),
+        CONSTRAINT fk_pw_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pw_unit FOREIGN KEY (unitId) REFERENCES units (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pw_requested_by FOREIGN KEY (requestedByUserId) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_pw_offered_slot FOREIGN KEY (offeredSlotId) REFERENCES parking_slots (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pw_allotment FOREIGN KEY (allotmentId) REFERENCES slot_allotments (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pw_draw_slot FOREIGN KEY (drawSlotId) REFERENCES parking_slots (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pw_drawn_by FOREIGN KEY (drawnByUserId) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_pw_decided_by FOREIGN KEY (drawDecidedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_pw_created_by FOREIGN KEY (createdBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_pw_updated_by FOREIGN KEY (updatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT ck_pw_class CHECK (vehicleClass IN ('TWO_WHEELER','FOUR_WHEELER')),
+        CONSTRAINT ck_pw_group CHECK (priorityGroup IN ('NO_SLOT','ADDITIONAL')),
+        CONSTRAINT ck_pw_status CHECK (status IN ('WAITING','OFFERED','ALLOTTED','DECLINED','EXPIRED','WITHDRAWN')),
+        CONSTRAINT ck_pw_offer_source CHECK (offerSource IS NULL OR offerSource IN ('FIFO','DRAW')),
+        CONSTRAINT ck_pw_draw_status CHECK (drawStatus IS NULL OR drawStatus IN ('PENDING','CONFIRMED','REJECTED')),
+        CONSTRAINT ck_pw_algorithm CHECK (drawAlgorithm IS NULL OR drawAlgorithm IN ('LOTTERY_V1')),
+        CONSTRAINT ck_pw_offer CHECK (status <> 'OFFERED' OR (offeredSlotId IS NOT NULL AND offerExpiresAt IS NOT NULL)),
+        CONSTRAINT ck_pw_allotted CHECK (status <> 'ALLOTTED' OR allotmentId IS NOT NULL),
+        CONSTRAINT ck_pw_draw CHECK ((drawRef IS NULL) = (drawStatus IS NULL))
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  },
+  async down(qi) {
+    await qi.sequelize.query('DROP TABLE IF EXISTS parking_waitlist');
+  },
+};

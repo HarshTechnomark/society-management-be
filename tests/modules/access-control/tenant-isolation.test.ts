@@ -619,6 +619,65 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/bookings/:id/accept-offer',
       'POST /me/bookings/:id/cancel',
       'POST /bookings/:id/cancel',
+      // module 19 (19.1): another society's slot id is 404 SLOT_NOT_FOUND and allotment id 404 ALLOTMENT_NOT_FOUND on every route
+      // (tests/modules/parking/parking.slots.test.ts and parking.allotments.test.ts, "T19-31 ..." tests)
+      'GET /parking/slots/:id',
+      'PATCH /parking/slots/:id',
+      'POST /parking/slots/:id/archive',
+      'POST /parking/slots/:id/restore',
+      'DELETE /parking/slots/:id',
+      'GET /parking/allotments/:id',
+      'PATCH /parking/allotments/:id',
+      'POST /parking/allotments/:id/end',
+      'POST /parking/allotments/:id/cancel',
+      'POST /parking/allotments/:id/transfer',
+      // module 19 (19.2): another society's vehicle id is 404 VEHICLE_NOT_FOUND on every admin and /me vehicle route, another flat's vehicle is 404
+      // on the /me routes, and another society's sticker id is 404 STICKER_NOT_FOUND (tests/modules/parking/parking.vehicles.test.ts and
+      // tests/modules/parking/parking.stickers.test.ts, T19-31, T19-32)
+      'GET /vehicles/:id',
+      'PATCH /vehicles/:id',
+      'POST /vehicles/:id/verify',
+      'POST /vehicles/:id/block',
+      'POST /vehicles/:id/unblock',
+      'POST /vehicles/:id/deactivate',
+      'GET /vehicles/:id/documents/:docType/download-url',
+      'POST /parking/stickers/:id/return',
+      'POST /parking/stickers/:id/lost',
+      'POST /parking/stickers/:id/revoke',
+      'POST /parking/stickers/:id/replace',
+      'POST /parking/stickers/:id/renew',
+      'PATCH /me/vehicles/:id',
+      'DELETE /me/vehicles/:id',
+      'GET /me/vehicles/:id/documents/:docType/download-url',
+      // module 19 (19.4): another society's waitlist entry is 404 WAITLIST_ENTRY_NOT_FOUND on the admin and /me routes
+      // (tests/modules/parking/parking.waitlist.test.ts, T19-31), and another society's draw key (or a draw the caller's flats did not
+      // take part in, on /me) is 404 DRAW_NOT_FOUND (tests/modules/parking/parking.lottery.test.ts, T19-31)
+      'POST /parking/waitlist/:id/offer',
+      'POST /parking/waitlist/:id/accept',
+      'POST /parking/waitlist/:id/decline',
+      'POST /parking/waitlist/:id/withdraw',
+      'GET /parking/waitlist/draws/:drawKey',
+      'POST /parking/waitlist/draws/:drawKey/confirm',
+      'POST /parking/waitlist/draws/:drawKey/reject',
+      'POST /me/parking/waitlist/:id/accept',
+      'POST /me/parking/waitlist/:id/decline',
+      'POST /me/parking/waitlist/:id/withdraw',
+      'GET /me/parking/draws/:drawKey',
+      // module 19 (19.3, T19-31): another society's violation id is 404 VIOLATION_NOT_FOUND on the admin, gate and /me routes
+      // (tests/modules/parking/parking.violations.test.ts, "admin list filters ... detail of another society is 404"), and another society's
+      // guest session is 404 ALLOTMENT_NOT_FOUND on the admin and gate check-out and the /me cancel
+      // (tests/modules/parking/parking.guest.test.ts, "T19-38 suspended ...")
+      'GET /parking/violations/:id',
+      'POST /parking/violations/:id/identify',
+      'POST /parking/violations/:id/resolve',
+      'POST /parking/violations/:id/dismiss',
+      'POST /parking/violations/:id/fine',
+      'POST /parking/guest-sessions/:id/check-out',
+      'POST /me/parking/guest-bookings/:id/cancel',
+      'POST /me/parking/violations/:id/acknowledge',
+      'POST /me/parking/violations/:id/resolve',
+      'POST /gate/parking/guest-sessions/:id/check-out',
+      'POST /gate/parking/violations/:id/resolve',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

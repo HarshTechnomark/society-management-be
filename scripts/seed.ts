@@ -31,6 +31,8 @@ import { registerGate } from '../src/modules/gate/gate.public';
 import { seedGate } from '../seeders/gate';
 import { registerAmenities } from '../src/modules/amenities/amenities.public';
 import { seedAmenities } from '../seeders/amenities';
+import { registerParking } from '../src/modules/parking/parking.public';
+import { seedParking } from '../seeders/parking';
 import { registerApprovals } from '../src/modules/approvals/approvals.public';
 import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
@@ -72,6 +74,7 @@ async function main(): Promise<void> {
   registerCommunication(); // module 16: the real notify() engine, export provider, purge handler, queue
   registerGate(); // module 17: templates, export provider, purge handler, queue, module 05/08/09/13 hooks
   registerAmenities(); // module 18: templates, export provider, purge handler, queue, module 08/12/13/14 hooks
+  registerParking(); // module 19: templates, export provider, purge handler, queue, module 08 unit guard, module 09 hook
   const cat = await seedSubscriptionCatalogue();
   out(
     `subscriptions-catalogue: plans created ${cat.plansCreated}, entitlement rows added ${cat.rowsAdded}, add-ons created ${cat.addonsCreated}`,
@@ -165,6 +168,9 @@ async function main(): Promise<void> {
     // module 18: 7.5 demo amenities and bookings (five amenities, a terrace hall, two approval cards, calendar bookings)
     const am = await seedAmenities();
     out(`amenities: created ${am.created.join('; ') || 'none'}, skipped ${am.skipped.join('; ') || 'none'}`);
+    // module 19: 7.8 demo parking (slot register; parts add allotments, vehicles, stickers, violations, waitlist)
+    const pk = await seedParking();
+    out(`parking: created ${pk.created.join('; ') || 'none'}, skipped ${pk.skipped.join('; ') || 'none'}`);
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

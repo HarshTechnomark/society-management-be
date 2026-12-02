@@ -1,0 +1,82 @@
+'use strict';
+/**
+ * Module 19 section 7.3: `vehicles`. Not paranoid (vehicles deactivate by status; anonymised by retention, BR-19-65). `activeRegKey` backs
+ * BR-19-25 (a normalised number unique in the society among PENDING_VERIFICATION, ACTIVE and BLOCKED vehicles).
+ * Deviation: `rcFileId`, `insuranceFileId` and `pucFileId` have no FK (module 01 keeps files outside MySQL, same as modules 17 and 18).
+ */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE vehicles (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        unitId BIGINT UNSIGNED NOT NULL,
+        ownerResidentId BIGINT UNSIGNED NULL,
+        registeredByUserId BIGINT UNSIGNED NULL,
+        regNo VARCHAR(12) NULL,
+        regNoDisplay VARCHAR(16) NOT NULL,
+        plateFormat VARCHAR(10) NOT NULL,
+        vehicleClass VARCHAR(12) NOT NULL,
+        fuelType VARCHAR(10) NOT NULL DEFAULT 'PETROL',
+        make VARCHAR(40) NULL,
+        model VARCHAR(40) NULL,
+        colour VARCHAR(30) NULL,
+        status VARCHAR(24) NOT NULL,
+        isOverLimit TINYINT(1) NOT NULL DEFAULT 0,
+        overLimitReason VARCHAR(200) NULL,
+        rcFileId BIGINT UNSIGNED NULL,
+        insuranceFileId BIGINT UNSIGNED NULL,
+        pucFileId BIGINT UNSIGNED NULL,
+        insuranceValidTo DATE NULL,
+        pucValidTo DATE NULL,
+        insuranceReminderStage TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        pucReminderStage TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        verifiedBy BIGINT UNSIGNED NULL,
+        verifiedAt DATETIME(3) NULL,
+        rejectReason VARCHAR(300) NULL,
+        blockedReason VARCHAR(300) NULL,
+        deactivatedAt DATETIME(3) NULL,
+        deactivationReason VARCHAR(20) NULL,
+        anonymisedAt DATETIME(3) NULL,
+        activeRegKey VARCHAR(12) GENERATED ALWAYS AS (IF(status IN ('PENDING_VERIFICATION','ACTIVE','BLOCKED'), regNo, NULL)) STORED,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_v_active_reg (societyId, activeRegKey),
+        KEY ix_v_unit (societyId, unitId, status, vehicleClass),
+        KEY ix_v_reg (societyId, regNo),
+        KEY ix_v_changed (societyId, updatedAt),
+        KEY ix_v_status (societyId, status, createdAt),
+        KEY ix_v_insurance (societyId, status, insuranceValidTo),
+        KEY ix_v_puc (societyId, status, pucValidTo),
+        KEY ix_v_owner (ownerResidentId),
+        KEY ix_v_unit_fk (unitId),
+        KEY ix_v_registered_by (registeredByUserId),
+        KEY ix_v_verified_by (verifiedBy),
+        KEY ix_v_created_by (createdBy),
+        KEY ix_v_updated_by (updatedBy),
+        CONSTRAINT fk_v_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_v_unit FOREIGN KEY (unitId) REFERENCES units (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_v_owner FOREIGN KEY (ownerResidentId) REFERENCES residents (id) ON DELETE SET NULL,
+        CONSTRAINT fk_v_registered_by FOREIGN KEY (registeredByUserId) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_v_verified_by FOREIGN KEY (verifiedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_v_created_by FOREIGN KEY (createdBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_v_updated_by FOREIGN KEY (updatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT ck_v_format CHECK (plateFormat IN ('STANDARD','BH_SERIES','OTHER')),
+        CONSTRAINT ck_v_class CHECK (vehicleClass IN ('TWO_WHEELER','FOUR_WHEELER')),
+        CONSTRAINT ck_v_fuel CHECK (fuelType IN ('PETROL','DIESEL','CNG','LPG','EV','HYBRID','OTHER')),
+        CONSTRAINT ck_v_status CHECK (status IN ('PENDING_VERIFICATION','ACTIVE','INACTIVE','REJECTED','BLOCKED')),
+        CONSTRAINT ck_v_deactivation CHECK (deactivationReason IS NULL OR deactivationReason IN ('REMOVED_BY_RESIDENT','RESIDENT_LEFT','ADMIN','SOLD','UNIT_ARCHIVED')),
+        CONSTRAINT ck_v_reg CHECK (regNo IS NOT NULL OR anonymisedAt IS NOT NULL),
+        CONSTRAINT ck_v_over CHECK (isOverLimit = 0 OR overLimitReason IS NOT NULL),
+        CONSTRAINT ck_v_inactive CHECK ((status = 'INACTIVE') = (deactivationReason IS NOT NULL)),
+        CONSTRAINT ck_v_stage CHECK (insuranceReminderStage <= 3 AND pucReminderStage <= 3)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  },
+  async down(qi) {
+    await qi.sequelize.query('DROP TABLE IF EXISTS vehicles');
+  },
+};

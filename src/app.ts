@@ -1,5 +1,11 @@
 import { communicationPlatformRoutes } from './modules/communication/communication.platform.routes';
 import { amenitiesBookingRoutes } from './modules/amenities/amenities.booking.routes';
+import { parkingSlotsRoutes } from './modules/parking/parking.slots.routes';
+import { parkingAllotmentsRoutes } from './modules/parking/parking.allotments.routes';
+import { parkingVehiclesRoutes } from './modules/parking/parking.vehicles.routes';
+import { parkingStickersRoutes } from './modules/parking/parking.stickers.routes';
+import { parkingLookupRoutes } from './modules/parking/parking.lookup.routes';
+import { parkingMeRoutes } from './modules/parking/parking.me.routes';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -88,6 +94,9 @@ import './modules/committee/committee.templates';
 import { amenitiesReportsRoutes } from './modules/amenities/amenities.reports.routes';
 import { amenitiesReadsRoutes } from './modules/amenities/amenities.reads.routes';
 import { amenitiesOpsRoutes } from './modules/amenities/amenities.ops.routes';
+import { parkingWaitlistRoutes } from './modules/parking/parking.waitlist.routes';
+import { parkingViolationRoutes } from './modules/parking/parking.violations.routes';
+import { parkingGuestRoutes } from './modules/parking/parking.guest.routes';
 
 /**
  * Express assembly. Order of the request pipeline: requestId > helmet/cors/cookies > appContext > csrf > auth > routes > error handler.
@@ -228,6 +237,16 @@ export function createApp(): Express {
   api.use(amenitiesOpsRoutes); // module 18.3: check-in, no-show, damage, deposit release, gate
   api.use(amenitiesCatalogueRoutes); // module 18.1: amenities, rules, blackouts, availability, calendar, /me/amenities
   api.use(amenitiesBookingRoutes); // module 18.2: quote, create, pay, accept-offer, cancel
+  api.use(parkingSlotsRoutes); // module 19.1: slots, map, summary
+  api.use(parkingAllotmentsRoutes); // module 19.1: allotments, swap, transfer, charges reconcile
+  // module 19 (19.2): vehicles, stickers, guard lookup / search / cache, /me/parking and /me/vehicles
+  api.use(parkingVehiclesRoutes);
+  api.use(parkingStickersRoutes);
+  api.use(parkingLookupRoutes);
+  api.use(parkingMeRoutes);
+  api.use(parkingWaitlistRoutes); // module 19.4: waitlist, lottery draws, /me/parking/waitlist, /me/parking/draws
+  api.use(parkingViolationRoutes); // module 19.3: violations (admin, resident, gate)
+  api.use(parkingGuestRoutes); // module 19.3: guest parking (admin sessions, resident bookings, gate)
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 
