@@ -40,6 +40,18 @@ export const PASSWORD = 'Demo@Society2026';
 export const events: RealtimeEvent[] = [];
 export const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36';
 
+/**
+ * Empties the tables in order, skipping the ones that are already empty: one cheap EXISTS probe instead of a
+ * TRUNCATE or DELETE per table. A test touches a few tables, and every TRUNCATE (drop and re-create of the table)
+ * is slow on a busy MySQL server: run for all ~200 tables per test it pushed `beforeEach` past the hook time limit.
+ */
+async function clearTables(verb: 'TRUNCATE TABLE' | 'DELETE FROM', tables: string[]): Promise<void> {
+  const probe = tables.map(t => `EXISTS(SELECT 1 FROM \`${t}\`) AS \`${t}\``).join(', ');
+  const [rows] = await sequelize.query(`SELECT ${probe}`);
+  const filled = (rows as Record<string, number | string>[])[0]!;
+  for (const t of tables) if (Number(filled[t])) await sequelize.query(`${verb} ${t}`);
+}
+
 /** Resets every piece of state a test can touch. Call from `beforeEach`. */
 export async function resetAll(): Promise<void> {
   setNow(null);
@@ -56,7 +68,22 @@ export async function resetAll(): Promise<void> {
   });
   await sequelize.query('SET FOREIGN_KEY_CHECKS = 0');
   // module 13: TRUNCATE (posted journals cannot be DELETEd: model hooks and triggers keep them immutable)
-  for (const t of [
+  await clearTables('TRUNCATE TABLE', [
+    // module 17 (TRUNCATE: the tables reference each other)
+    'patrol_scans',
+    'patrol_rounds',
+    'patrol_checkpoints',
+    'key_register_entries',
+    'access_cards',
+    'sos_alerts',
+    'security_incidents',
+    'deliveries',
+    'visitor_entries',
+    'visitor_passes',
+    'blacklist_entries',
+    'visitors',
+    'guard_shifts',
+    'guard_devices',
     // module 16 (TRUNCATE: the tables reference each other; notification_templates is a platform seed table and is kept)
     'notice_receipts',
     'notices',
@@ -89,9 +116,8 @@ export async function resetAll(): Promise<void> {
     'bank_accounts',
     'funds',
     'ledger_accounts',
-  ])
-    await sequelize.query(`TRUNCATE TABLE ${t}`);
-  for (const t of [
+  ]);
+  await clearTables('DELETE FROM', [
     // module 14 (children first)
     'approval_actions',
     'approval_requests',
@@ -174,8 +200,7 @@ export async function resetAll(): Promise<void> {
     'sessions',
     'users',
     'audit_logs',
-  ])
-    await sequelize.query(`DELETE FROM ${t}`);
+  ]);
   await sequelize.query('SET FOREIGN_KEY_CHECKS = 1');
   resetSystemUserCache();
   await resetRateLimits();

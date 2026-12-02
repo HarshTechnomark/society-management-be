@@ -116,6 +116,20 @@ import { EmergencyResponse } from './emergency-response.model';
 import { Survey } from './survey.model';
 import { SurveyQuestion } from './survey-question.model';
 import { SurveyResponse } from './survey-response.model';
+import { Visitor } from './visitor.model';
+import { VisitorPass } from './visitor-pass.model';
+import { GuardDevice } from './guard-device.model';
+import { BlacklistEntry } from './blacklist-entry.model';
+import { VisitorEntry } from './visitor-entry.model';
+import { Delivery } from './delivery.model';
+import { GuardShift } from './guard-shift.model';
+import { PatrolCheckpoint } from './patrol-checkpoint.model';
+import { PatrolRound } from './patrol-round.model';
+import { SecurityIncident } from './security-incident.model';
+import { PatrolScan } from './patrol-scan.model';
+import { SosAlert } from './sos-alert.model';
+import { AccessCard } from './access-card.model';
+import { KeyRegisterEntry } from './key-register-entry.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -248,6 +262,20 @@ const models = {
   Survey,
   SurveyQuestion,
   SurveyResponse,
+  Visitor,
+  VisitorPass,
+  GuardDevice,
+  BlacklistEntry,
+  VisitorEntry,
+  Delivery,
+  GuardShift,
+  PatrolCheckpoint,
+  PatrolRound,
+  SecurityIncident,
+  PatrolScan,
+  SosAlert,
+  AccessCard,
+  KeyRegisterEntry,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -586,6 +614,46 @@ BankStatementLine.belongsTo(JournalLine, { as: 'matchedLine', foreignKey: 'match
 Deposit.belongsTo(LedgerAccount, { foreignKey: 'ledgerAccountId' });
 Deposit.belongsTo(Unit, { foreignKey: 'unitId' });
 
+// Module 17 associations (section 7). Photo and file ids are plain ids (module 01 owns `files`).
+Visitor.belongsTo(Society, { foreignKey: 'societyId' });
+Visitor.hasMany(VisitorEntry, { foreignKey: 'visitorId' });
+VisitorPass.belongsTo(Unit, { foreignKey: 'unitId' });
+VisitorPass.belongsTo(User, { as: 'host', foreignKey: 'hostUserId' });
+VisitorPass.belongsTo(Visitor, { foreignKey: 'visitorId' });
+VisitorPass.hasMany(VisitorEntry, { foreignKey: 'passId' });
+GuardDevice.belongsTo(LocationNode, { as: 'gate', foreignKey: 'gateNodeId' });
+GuardDevice.hasMany(GuardShift, { foreignKey: 'startDeviceId' });
+VisitorEntry.belongsTo(Visitor, { foreignKey: 'visitorId' });
+VisitorEntry.belongsTo(Unit, { foreignKey: 'unitId' });
+VisitorEntry.belongsTo(VisitorPass, { foreignKey: 'passId' });
+VisitorEntry.belongsTo(LocationNode, { as: 'entryGate', foreignKey: 'entryGateNodeId' });
+VisitorEntry.belongsTo(LocationNode, { as: 'exitGate', foreignKey: 'exitGateNodeId' });
+VisitorEntry.belongsTo(GuardDevice, { foreignKey: 'guardDeviceId' });
+VisitorEntry.belongsTo(BlacklistEntry, { foreignKey: 'blacklistEntryId' });
+Delivery.belongsTo(Unit, { foreignKey: 'unitId' });
+Delivery.belongsTo(LocationNode, { as: 'gate', foreignKey: 'receivedGateNodeId' });
+GuardShift.belongsTo(User, { as: 'guard', foreignKey: 'guardUserId' });
+GuardShift.belongsTo(LocationNode, { as: 'gate', foreignKey: 'gateNodeId' });
+GuardShift.belongsTo(GuardDevice, { as: 'startDevice', foreignKey: 'startDeviceId' });
+PatrolCheckpoint.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
+PatrolCheckpoint.hasMany(PatrolScan, { foreignKey: 'checkpointId' });
+PatrolRound.hasMany(PatrolScan, { foreignKey: 'roundId' });
+PatrolScan.belongsTo(PatrolRound, { foreignKey: 'roundId' });
+PatrolScan.belongsTo(PatrolCheckpoint, { foreignKey: 'checkpointId' });
+PatrolScan.belongsTo(SecurityIncident, { foreignKey: 'incidentId' });
+SecurityIncident.belongsTo(SosAlert, { foreignKey: 'sosAlertId' });
+SecurityIncident.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
+SecurityIncident.hasMany(PatrolScan, { foreignKey: 'incidentId' });
+SosAlert.belongsTo(Unit, { foreignKey: 'unitId' });
+SosAlert.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
+SosAlert.belongsTo(User, { as: 'raisedBy', foreignKey: 'raisedByUserId' });
+SosAlert.belongsTo(SecurityIncident, { as: 'incident', foreignKey: 'incidentId' });
+BlacklistEntry.hasMany(VisitorEntry, { foreignKey: 'blacklistEntryId' });
+AccessCard.belongsTo(Unit, { foreignKey: 'unitId' });
+AccessCard.belongsTo(AccessCard, { as: 'replaces', foreignKey: 'replacesCardId' });
+KeyRegisterEntry.belongsTo(Unit, { foreignKey: 'unitId' });
+KeyRegisterEntry.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
+
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
 export {
@@ -705,6 +773,20 @@ export {
   Survey,
   SurveyQuestion,
   SurveyResponse,
+  Visitor,
+  VisitorPass,
+  GuardDevice,
+  BlacklistEntry,
+  VisitorEntry,
+  Delivery,
+  GuardShift,
+  PatrolCheckpoint,
+  PatrolRound,
+  SecurityIncident,
+  PatrolScan,
+  SosAlert,
+  AccessCard,
+  KeyRegisterEntry,
 };
 
 export async function closeDb(): Promise<void> {

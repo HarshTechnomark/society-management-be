@@ -519,6 +519,77 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/notices/:id/acknowledge',
       'GET /me/notices/:id/attachments/:fileId/download-url',
       'POST /notifications/:id/read',
+      // module 17 (17.3 admin): another society's entry, pass, parcel or blacklist id is 404 with its entity code on every admin visitor route
+      // (tests/modules/gate/gate.admin.test.ts "tenant isolation (T17-32)")
+      'GET /visitors/entries/:id',
+      'GET /visitors/entries/:id/photo-url',
+      'GET /visitors/entries/:id/mobile',
+      'POST /visitors/entries/:id/exit',
+      'POST /visitors/passes/:id/cancel',
+      'POST /visitors/deliveries/:id/return',
+      'PATCH /visitors/blacklist/:id',
+      'POST /visitors/blacklist/:id/remove',
+      // module 17.2 visitors: another society's entry id is 404 VISITOR_ENTRY_NOT_FOUND on every gate route
+      // (tests/modules/gate/gate.gatevisitors.routes.test.ts, "tenant isolation of the 17.2 gate visitor id routes")
+      'GET /gate/visitors/entries/:id',
+      'POST /gate/visitors/entries/:id/resend',
+      'POST /gate/visitors/entries/:id/record-decision',
+      'POST /gate/visitors/entries/:id/cancel',
+      'POST /gate/visitors/entries/:id/check-in',
+      'POST /gate/visitors/entries/:id/exit',
+      'POST /gate/visitors/entries/:id/photo',
+      // module 17.2 deliveries: another society's delivery id is 404 DELIVERY_NOT_FOUND
+      // (tests/modules/gate/gate.bootstrap.events.test.ts, "tenant isolation of the 17.2 gate delivery id routes")
+      'POST /gate/deliveries/:id/collect',
+      'POST /gate/deliveries/:id/return',
+      // module 17 (17.3 resident): another society's (or another unit's) entry, pass or parcel id is 404 VISITOR_ENTRY_NOT_FOUND / PASS_NOT_FOUND /
+      // DELIVERY_NOT_FOUND on every route (tests/modules/gate/gate.me.guards.test.ts "a resident of another society gets 404", T17-33)
+      'GET /me/visitors/:id',
+      'GET /me/visitors/:id/photo-url',
+      'POST /me/visitors/:id/approve',
+      'POST /me/visitors/:id/deny',
+      'GET /me/visitor-passes/:id',
+      'POST /me/visitor-passes/:id/cancel',
+      'POST /me/visitor-passes/:id/regenerate-code',
+      'POST /me/deliveries/:id/allow-handover',
+      // module 17 (17.1): another society's device, shift, checkpoint or round id is 404 DEVICE_NOT_FOUND / SHIFT_NOT_FOUND / CHECKPOINT_NOT_FOUND /
+      // ROUND_NOT_FOUND on every route, the /gate routes included; another society's device cookie is 401 DEVICE_NOT_PAIRED (tests/modules/gate/
+      // gate.devices.test.ts "T17-16 device middleware", gate.shifts.test.ts "T17-32 another society shift id", gate.patrol.test.ts "T17-32 another society ids")
+      'PATCH /security/guard-devices/:id',
+      'POST /security/guard-devices/:id/pairing-code',
+      'POST /security/guard-devices/:id/reset-pin',
+      'POST /security/guard-devices/:id/revoke',
+      'PATCH /security/guard-shifts/:id',
+      'POST /security/guard-shifts/:id/cancel',
+      'POST /security/guard-shifts/:id/end',
+      'POST /gate/shift/handovers/:shiftId/acknowledge',
+      'PATCH /security/patrol-checkpoints/:id',
+      'POST /security/patrol-checkpoints/:id/archive',
+      'POST /security/patrol-checkpoints/:id/rotate-token',
+      'GET /security/patrol-rounds/:id',
+      'POST /gate/patrol/rounds/:id/start',
+      // module 17 (17.4): another society's access card id is 404 ACCESS_CARD_NOT_FOUND and key entry id 404 KEY_ENTRY_NOT_FOUND on every route, the gate
+      // return included (tests/modules/gate/gate.cards.routes.test.ts and gate.keys.routes.test.ts, "T17-32 ..." tests)
+      'GET /security/access-cards/:id',
+      'POST /security/access-cards/:id/block',
+      'POST /security/access-cards/:id/unblock',
+      'POST /security/access-cards/:id/return',
+      'POST /security/access-cards/:id/report-lost',
+      'POST /security/access-cards/:id/cancel',
+      'POST /security/key-register/:id/return',
+      'POST /security/key-register/:id/report-lost',
+      'POST /gate/keys/:id/return',
+      // module 17 (17.4): another society's SOS id is 404 SOS_NOT_FOUND on the admin, gate and resident routes, another society's incident id
+      // 404 INCIDENT_NOT_FOUND (tests/modules/gate/gate.incidents.routes.test.ts "T17-32", tests/modules/gate/gate.sos.routes.test.ts)
+      'GET /security/sos/:id',
+      'POST /security/sos/:id/acknowledge',
+      'POST /security/sos/:id/resolve',
+      'POST /gate/sos/:id/acknowledge',
+      'POST /gate/sos/:id/responder-status',
+      'POST /gate/sos/:id/resolve',
+      'POST /me/sos/:id/cancel',
+      'GET /security/incidents/:id',
+      'PATCH /security/incidents/:id',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

@@ -31,8 +31,8 @@ async function snapshot() {
 }
 
 beforeEach(async () => {
+  await resetSubs(); // resets the clock, so freeze it afterwards
   setNow('2026-11-01T06:00:00Z');
-  await resetSubs();
   await makeUser({ mobile: '9000000001', name: 'Platform Admin' });
   await makeUser({ mobile: '9000000003', name: 'Isha Kapoor' });
   const sky = await subSociety({ plan: 'PREMIUM', flats: 72, name: 'Sky Heights CHS' });

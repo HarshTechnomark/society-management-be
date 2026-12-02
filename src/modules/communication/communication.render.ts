@@ -99,7 +99,14 @@ export function validateData(schema: VariablesSchema, data: Record<string, unkno
   }
 }
 
-/** One value as display text (money, dates by type; BR-16-29: SMS values are cut to 30 characters with an ellipsis). */
+/** Ellipsis of cut SMS text: ASCII, so a GSM-7 message stays GSM-7. */
+export const SMS_ELLIPSIS = '...';
+
+/**
+ * One value as display text (money, dates by type; BR-16-29: SMS values are cut to 30 characters with an ellipsis).
+ * The SMS ellipsis is the ASCII "...": the Unicode "…" is not GSM-7 and would switch the whole SMS to UCS-2
+ * (70-character segments), doubling or tripling its segments and cost.
+ */
 export function formatValue(
   spec: VariablesSchema[string] | undefined,
   v: unknown,
@@ -113,7 +120,7 @@ export function formatValue(
   else s = String(v);
   // links are never cut (a cut link is dead); a variable may state its own SMS limit
   const cap = spec?.type === 'url' ? Infinity : (spec?.smsMaxLength ?? LIMITS.smsVariableMax);
-  if (o.sms && s.length > cap) s = s.slice(0, cap - 1) + '…';
+  if (o.sms && s.length > cap) s = cap > 3 ? s.slice(0, cap - 3) + SMS_ELLIPSIS : s.slice(0, cap);
   return s;
 }
 

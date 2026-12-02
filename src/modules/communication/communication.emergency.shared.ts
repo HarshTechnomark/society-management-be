@@ -21,7 +21,7 @@ import {
 } from './communication.constants';
 import { resolveAudience } from './communication.audience';
 import { notify } from './communication.core';
-import { smsWithinLimit } from './communication.render';
+import { SMS_ELLIPSIS, smsWithinLimit } from './communication.render';
 import type { NoticeAudience, Recipient } from './communication.types';
 
 /** Helpers shared by the emergency services (16.3): audience units, recipients, notify and realtime fan-out (8.25 to 8.30, BR-16-39). */
@@ -127,8 +127,11 @@ export const peopleText = (n: number): string => (n === 1 ? '1 person' : `${n} p
 export function smsMessageFor(b: EmergencyBroadcast, message: string): string {
   const fixed = `${b.isDrill ? 'DRILL: ' : ''}FALSE ALARM: ${b.title}.  ${emergencyLink(b.id)}`;
   let m = message.replace(/\s+/g, ' ').trim();
-  while (m && !smsWithinLimit(`${fixed}${m}`))
-    m = m.length > 1 ? `${m.slice(0, Math.max(0, m.length - 10)).trimEnd()}…` : '';
+  // ASCII ellipsis: a "…" would make a GSM-7 alert UCS-2 and halve its budget
+  while (m && !smsWithinLimit(`${fixed}${m}`)) {
+    const base = m.endsWith(SMS_ELLIPSIS) ? m.slice(0, -SMS_ELLIPSIS.length) : m;
+    m = base.length > 10 ? `${base.slice(0, base.length - 10).trimEnd()}${SMS_ELLIPSIS}` : '';
+  }
   return m.slice(0, 300);
 }
 

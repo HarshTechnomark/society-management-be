@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { setNow } from '../../../src/lib/clock';
 import { AuditLog, Payment, closeDb } from '../../../src/models';
 import { drainQueues } from '../../../src/lib/queue';
 import { kv } from '../../../src/lib/kv';
@@ -232,6 +233,7 @@ describe('GET /payments/summary and /live-feed (8.13)', () => {
   });
 
   it('a reversal in this month of a payment dated last month lowers this month (and last month keeps it out)', async () => {
+    setNow('2026-11-05T06:00:00Z'); // "this month" is November 2026 (resetAll() unfreezes it)
     const { w, adv } = await world();
     await moneyTx(async t => {
       await reversePaymentCore(

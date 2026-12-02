@@ -1,3 +1,4 @@
+import { now } from '../../lib/clock';
 import { Op, literal } from 'sequelize';
 import { Invoice, Payment, PaymentAllocation, UnitLedgerEntry } from '../../models';
 import { enqueueAfterCommit } from '../../lib/queue';
@@ -330,7 +331,7 @@ export async function reversePaymentCore(
       referenceKey: reversed ? p.referenceKey : null,
       ...(reversed
         ? {
-            reversedAt: new Date(),
+            reversedAt: now(),
             reversedBy: ctx.user?.id ?? null,
             reversalReasonCode: opts.reversalReasonCode ?? 'OTHER',
             reversalReason: opts.reason ?? null,
