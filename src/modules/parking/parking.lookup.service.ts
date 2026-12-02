@@ -202,8 +202,37 @@ export async function searchVehicles(ctx: Ctx, rawQ: string): Promise<LookupResu
 }
 
 /**
- * BR-19-61 / 8.23 cache feed. `since` within 7 days → the vehicles changed after it (rows that left the registered statuses carry
- * `deleted: true`); otherwise a full snapshot (registered vehicles only, at most 20,000, audited `parking.vehicle.cache_downloaded`).
+ * BR-19-61 delta ids: vehicles changed after `since`, plus the registered vehicles of every flat whose slot codes may have changed after it
+ * (a non-guest allotment written by a route or the daily job, or an open allotment's slot edited, e.g. a renamed code). Ordered by
+ * `updatedAt`, `id`; at most `limit` ids (the caller asks for one more than the cap to detect an overflow).
+ */
+const utcSql = (d: Date): string => d.toISOString().replace('T', ' ').replace('Z', '');
+async function deltaIds(societyId: number, since: Date, limit: number): Promise<number[]> {
+  const rows = await sequelize.query<{ id: number }>(
+    `SELECT v.id FROM vehicles v
+      WHERE v.societyId = :societyId
+        AND (v.updatedAt > :since
+          OR (v.status IN (:statuses) AND v.unitId IN (
+                SELECT a.unitId FROM slot_allotments a
+                 WHERE a.societyId = :societyId AND a.tenure <> 'GUEST' AND a.unitId IS NOT NULL AND a.updatedAt > :since
+                UNION
+                SELECT a.unitId FROM slot_allotments a JOIN parking_slots s ON s.id = a.slotId
+                 WHERE a.societyId = :societyId AND a.tenure <> 'GUEST' AND a.unitId IS NOT NULL
+                   AND a.status IN ('SCHEDULED','ACTIVE') AND s.updatedAt > :since)))
+      ORDER BY v.updatedAt ASC, v.id ASC LIMIT ${limit}`,
+    {
+      // raw replacements format a Date in the process time zone: pass the UTC wall time the columns store
+      replacements: { societyId, since: utcSql(since), statuses: [...REGISTERED_STATUSES] },
+      type: QueryTypes.SELECT,
+    },
+  );
+  return rows.map(x => Number(x.id));
+}
+
+/**
+ * BR-19-61 / 8.23 cache feed. `since` within 7 days → the vehicles changed after it, including the vehicles of flats whose allotments or slot
+ * codes changed (rows that left the registered statuses carry `deleted: true`). Otherwise, or when the delta would exceed 20,000 rows (no
+ * silent truncation), a full snapshot (`full: true`, registered vehicles only, at most 20,000, audited `parking.vehicle.cache_downloaded`).
  */
 export async function cacheFeed(ctx: Ctx, sinceRaw: string | undefined): Promise<CacheFeedDto> {
   const societyId = societyIdOf(ctx);
@@ -214,22 +243,24 @@ export async function cacheFeed(ctx: Ctx, sinceRaw: string | undefined): Promise
     if (Number.isNaN(since.getTime()))
       throw new ValidationError([{ field: 'since', message: 'Use an ISO instant' }]);
   }
-  const mode = cacheMode(since, at);
-  const rows =
-    mode === 'DELTA'
-      ? await Vehicle.findAll({
-          where: { societyId, updatedAt: { [Op.gt]: since! } },
-          order: [
-            ['updatedAt', 'ASC'],
-            ['id', 'ASC'],
-          ],
-          limit: LIMITS.cacheFullMax,
-        })
-      : await Vehicle.findAll({
-          where: { societyId, status: { [Op.in]: [...REGISTERED_STATUSES] } },
-          order: [['id', 'ASC']],
-          limit: LIMITS.cacheFullMax,
-        });
+  let mode = cacheMode(since, at);
+  let rows: Vehicle[] = [];
+  if (mode === 'DELTA') {
+    const ids = await deltaIds(societyId, since!, LIMITS.cacheFullMax + 1);
+    if (ids.length > LIMITS.cacheFullMax) mode = 'FULL';
+    else if (ids.length) {
+      const byId = new Map(
+        (await Vehicle.findAll({ where: { societyId, id: { [Op.in]: ids } } })).map(v => [v.id, v]),
+      );
+      rows = ids.map(id => byId.get(id)).filter((v): v is Vehicle => !!v);
+    }
+  }
+  if (mode === 'FULL')
+    rows = await Vehicle.findAll({
+      where: { societyId, status: { [Op.in]: [...REGISTERED_STATUSES] } },
+      order: [['id', 'ASC']],
+      limit: LIMITS.cacheFullMax,
+    });
   const r = await resolve(societyId);
   const labels = await unitLabels(
     societyId,

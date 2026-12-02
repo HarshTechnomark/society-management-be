@@ -39,6 +39,7 @@ import {
   unitChangedAfterCommit,
   unitLabels,
   userIdOf,
+  vehiclesChangedAfterCommit,
 } from './parking.shared';
 import { allotmentMachine, invalidState } from './parking.state';
 import { addDaysYmd } from './parking.time';
@@ -293,6 +294,7 @@ export async function patchAllotment(ctx: Ctx, id: number, b: AllotmentPatchBody
     });
     unitChangedAfterCommit(t, a.unitId);
     slotsChangedAfterCommit(t, sid, [a.slotId]);
+    vehiclesChangedAfterCommit(t, sid);
     touchReports(t, sid);
     return allotmentDto(sid, a, t);
   });
@@ -381,6 +383,7 @@ export async function cancelAllotment(
     }
     unitChangedAfterCommit(t, a.unitId);
     slotsChangedAfterCommit(t, sid, [a.slotId]);
+    vehiclesChangedAfterCommit(t, sid);
     touchReports(t, sid);
     return allotmentDto(sid, a, t);
   });

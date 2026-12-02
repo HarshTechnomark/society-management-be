@@ -10,6 +10,8 @@ import {
 } from '../../../src/models';
 import { advance, now, setNow } from '../../../src/lib/clock';
 import { flushAcl } from '../../../src/modules/access-control/access-control.cache';
+import { resetRateLimits } from '../../../src/middlewares/rateLimit.middleware';
+import { LIMITS } from '../../../src/modules/parking/parking.constants';
 import { vehicles } from '../../../src/modules/parking/parking.public';
 import { setSetting } from '../../helpers/committee';
 import { idem, lifecycleColumns } from '../../helpers/access';
@@ -238,5 +240,128 @@ describe('8.12 / 8.23 lookup, search and cache (BR-19-59 … 61)', () => {
     });
     expect(badSince.status).toBe(400);
     setNow('2026-11-16T04:30:00Z');
+  });
+
+  it('BR-19-61 the delta carries the vehicles of flats whose allotments or slot codes changed (no vehicle write needed)', async () => {
+    const cache = (since: string) => guard.c('get', '/gate/vehicles/cache', undefined, { query: { since } });
+    const rows = (r: { body: { data: { items: { regNo: string; slots: string[] }[] } } }) =>
+      r.body.data.items.map(i => [i.regNo, [...i.slots].sort()]);
+    let since = now().toISOString();
+    advance(60_000);
+    const s = await w.c(
+      'post',
+      '/parking/slots',
+      { slotCode: 'B1-046', structureType: 'BASEMENT', vehicleClass: 'FOUR_WHEELER' },
+      { headers: idem() },
+    );
+    expect(s.status).toBe(201);
+    expect((await cache(since)).body.data.items).toEqual([]); // a new free slot changes no flat
+    const a = await w.c(
+      'post',
+      '/parking/allotments',
+      {
+        slotId: s.body.data.id,
+        unitId: w.units[0]!.id,
+        tenure: 'SOCIETY_ALLOTTED',
+        fromDate: '2026-11-01',
+        chargeMode: 'NONE',
+      },
+      { headers: idem() },
+    );
+    expect(a.status, JSON.stringify(a.body)).toBe(201);
+    const d1 = await cache(since);
+    expect(d1.body.data.full).toBe(false);
+    expect(rows(d1)).toEqual([['MH12AB1234', ['B1-045', 'B1-046']]]);
+    // a renamed code of an allotted slot
+    since = now().toISOString();
+    advance(60_000);
+    const ren = await w.c('patch', `/parking/slots/${s.body.data.id}`, {
+      version: s.body.data.version,
+      slotCode: 'B1-047',
+    });
+    expect(ren.status, JSON.stringify(ren.body)).toBe(200);
+    expect(rows(await cache(since))).toEqual([['MH12AB1234', ['B1-045', 'B1-047']]]);
+    // the allotment ends
+    since = now().toISOString();
+    advance(60_000);
+    const end = await w.c(
+      'post',
+      `/parking/allotments/${a.body.data.id}/end`,
+      { version: a.body.data.version, toDate: '2026-11-10', endReason: 'RELEASED' },
+      { headers: idem() },
+    );
+    expect(end.status, JSON.stringify(end.body)).toBe(200);
+    expect(rows(await cache(since))).toEqual([['MH12AB1234', ['B1-045']]]);
+    since = now().toISOString();
+    advance(60_000);
+    expect((await cache(since)).body.data).toMatchObject({ full: false, items: [] });
+    setNow('2026-11-16T04:30:00Z');
+  });
+
+  it('BR-19-61 a delta over the 20,000-row cap is a full snapshot (audited), never cut short; 8.23 the full snapshot is gzip', async () => {
+    const since = now().toISOString();
+    advance(60_000);
+    await w.c(
+      'post',
+      '/vehicles',
+      { unitId: w.units[1]!.id, regNo: 'MH12AB5678', vehicleClass: 'FOUR_WHEELER' },
+      { headers: idem() },
+    );
+    await w.c(
+      'post',
+      '/vehicles',
+      { unitId: w.units[2]!.id, regNo: 'MH12AB9012', vehicleClass: 'FOUR_WHEELER' },
+      { headers: idem() },
+    );
+    const cap = LIMITS.cacheFullMax;
+    const downloads = () => AuditLog.count({ where: { action: 'parking.vehicle.cache_downloaded' } });
+    const before = await downloads();
+    try {
+      (LIMITS as { cacheFullMax: number }).cacheFullMax = 2;
+      const atCap = await guard.c('get', '/gate/vehicles/cache', undefined, { query: { since } });
+      expect([atCap.body.data.full, atCap.body.data.items.length]).toEqual([false, 2]);
+      (LIMITS as { cacheFullMax: number }).cacheFullMax = 1;
+      const over = await guard.c('get', '/gate/vehicles/cache', undefined, { query: { since } });
+      expect(over.body.data.full).toBe(true);
+      expect(over.body.data.items).toHaveLength(1);
+      expect(await downloads()).toBe(before + 1);
+    } finally {
+      (LIMITS as { cacheFullMax: number }).cacheFullMax = cap;
+    }
+    const gz = await guard.c('get', '/gate/vehicles/cache', undefined, {
+      headers: { 'Accept-Encoding': 'gzip' },
+    });
+    expect(gz.status).toBe(200);
+    expect(gz.headers['content-encoding']).toBe('gzip');
+    expect(String(gz.headers['vary'])).toContain('Accept-Encoding');
+    expect(gz.body).toMatchObject({ success: true, data: { full: true } });
+    expect(gz.body.data.items).toHaveLength(3);
+    const plain = await guard.c('get', '/gate/vehicles/cache', undefined, {
+      headers: { 'Accept-Encoding': 'identity' },
+    });
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(plain.body.data.items).toHaveLength(3);
+    const delta = await guard.c('get', '/gate/vehicles/cache', undefined, {
+      query: { since },
+      headers: { 'Accept-Encoding': 'gzip' },
+    });
+    expect(delta.headers['content-encoding']).toBeUndefined();
+    setNow('2026-11-16T04:30:00Z');
+  });
+
+  it('§13 gate lookup and search allow 120 calls a minute per user, then 429 RATE_LIMITED', async () => {
+    await resetRateLimits();
+    for (const [path, query] of [
+      ['/gate/vehicles/lookup', { regNo: 'MH12AB1234' }],
+      ['/gate/vehicles/search', { q: '1234' }],
+    ] as const) {
+      for (let i = 0; i < 120; i++) {
+        const r = await guard.c('get', path, undefined, { query });
+        expect(r.status, `${path} call ${i + 1}`).toBe(200);
+      }
+      const over = await guard.c('get', path, undefined, { query });
+      expect([over.status, over.body.code], path).toEqual([429, 'RATE_LIMITED']);
+    }
+    await resetRateLimits();
   });
 });

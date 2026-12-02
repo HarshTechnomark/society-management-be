@@ -336,6 +336,52 @@ describe('BR-19-58 reject and a slot allotted before confirmation', () => {
     ).toEqual([403, 'PERMISSION_DENIED']);
     setParkingPorts();
   });
+
+  it('BR-19-57 a draw whose transaction rolls back deletes its stored result file (no orphan)', async () => {
+    // close the TWO_WHEELER draw the previous test left pending
+    const pending = await ParkingWaitlist.findOne({
+      where: { societyId: w.sid, vehicleClass: 'TWO_WHEELER', drawStatus: 'PENDING' },
+    });
+    if (pending)
+      expect(
+        (
+          await sec('post', `/parking/waitlist/draws/${pending.drawRef!.replace(/\//g, '-')}/reject`, {
+            reason: 'Close it first',
+          })
+        ).status,
+      ).toBe(200);
+    const s = await slot(w.sid, 'S-78', { vehicleClass: 'TWO_WHEELER' });
+    const stored = () => parkingPortCalls.filter(c => c.fn === 'files.storeSystemFile');
+    const before = stored().length;
+    const spy = vi.spyOn(ParkingWaitlist.prototype, 'update').mockRejectedValueOnce(new Error('disk full'));
+    const r = await admin('post', '/parking/waitlist/draws', {
+      vehicleClass: 'TWO_WHEELER',
+      slotIds: [s.id],
+      seedText: 'NIFTY close 22-Nov-2026',
+    });
+    spy.mockRestore();
+    expect(r.status).toBe(500);
+    expect(stored()).toHaveLength(before + 1);
+    const fileId = (stored().at(-1)!.input as { fileId: number }).fileId;
+    expect(parkingPortCalls).toContainEqual(
+      expect.objectContaining({ fn: 'files.deleteForRetention', input: { fileId } }),
+    );
+    expect(placeholderFiles.get(fileId)!.status).toBe('DELETED');
+    expect(await ParkingWaitlist.count({ where: { societyId: w.sid, drawResultFileId: fileId } })).toBe(0);
+    expect(
+      await ParkingWaitlist.count({
+        where: { societyId: w.sid, vehicleClass: 'TWO_WHEELER', drawStatus: 'PENDING' },
+      }),
+    ).toBe(0);
+    // the same draw without the fault keeps its file
+    const ok = await admin('post', '/parking/waitlist/draws', {
+      vehicleClass: 'TWO_WHEELER',
+      slotIds: [s.id],
+      seedText: 'NIFTY close 22-Nov-2026',
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(201);
+    expect(placeholderFiles.get(ok.body.data.resultFileId)!.status).toBe('CLEAN');
+  });
 });
 
 describe('draws list (README deviation) and /me/parking recentDraws', () => {

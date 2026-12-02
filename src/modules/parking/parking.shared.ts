@@ -492,9 +492,17 @@ export function emitAfterCommit(
 ): void {
   t.afterCommit(() => emitToRoom(room, event, payload));
 }
-/** 9.3 `parking.vehicles.changed { changedAt }` to the gate room (no plate in the payload). */
-export const vehiclesChangedAfterCommit = (t: Transaction, societyId: number): void =>
+/** Transactions that already queued `parking.vehicles.changed` (one event per commit, e.g. a transfer ends and creates). */
+const vehiclesChangedQueued = new WeakSet<Transaction>();
+/**
+ * 9.3 `parking.vehicles.changed { changedAt }` to the gate room (no plate in the payload). Also sent after allotment writes, because the cache
+ * items carry the flat's slot codes (BR-19-61).
+ */
+export const vehiclesChangedAfterCommit = (t: Transaction, societyId: number): void => {
+  if (vehiclesChangedQueued.has(t)) return;
+  vehiclesChangedQueued.add(t);
   emitAfterCommit(t, roomGate(societyId), RT.vehiclesChanged, { changedAt: now().toISOString() });
+};
 /** 9.3 `parking.slots.changed { slotIds }` to the admin room. */
 export const slotsChangedAfterCommit = (t: Transaction, societyId: number, slotIds: number[]): void =>
   emitAfterCommit(t, roomAdmin(societyId), RT.slotsChanged, { slotIds });

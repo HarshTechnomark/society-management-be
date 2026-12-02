@@ -1,7 +1,7 @@
 /**
- * The module 19 functions other modules may import (8.12 service API, 9.4 hooks) and the start-up hook `registerParking()`. Readers backed by the
- * foundation are real; the bodies marked with a part number throw `501 NOT_IMPLEMENTED_IN_FOUNDATION` until that part replaces them (keep the
- * signatures). Other modules reach parking only through this file.
+ * The module 19 functions other modules may import (8.12 service API, 9.4 hooks) and the start-up hook `registerParking()`. Every body is real
+ * now: parts 19.1 to 19.4 replaced the foundation's 501 stubs (including `lifecycle.createHolderAllotment`). Other modules reach parking only
+ * through this file.
  */
 import { Op, type Transaction } from 'sequelize';
 import { ParkingSlot, SlotAllotment, Vehicle } from '../../models';

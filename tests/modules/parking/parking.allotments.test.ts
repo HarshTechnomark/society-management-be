@@ -1,13 +1,24 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { AuditLog, ParkingWaitlist, SlotAllotment, Unit, sequelize } from '../../../src/models';
+import { QueryTypes } from 'sequelize';
+import {
+  AuditLog,
+  InboxItem,
+  Notification,
+  ParkingWaitlist,
+  SlotAllotment,
+  Unit,
+  sequelize,
+} from '../../../src/models';
 import { setNow } from '../../../src/lib/clock';
 import { dailyFor } from '../../../src/modules/parking/parking.allotments.jobs';
 import { lifecycle } from '../../../src/modules/parking/parking.lifecycle';
+import { realMoney, setParkingPorts } from '../../../src/modules/parking/parking.ports';
+import { AppError } from '../../../src/utils/errors';
 import { lockSlot, lockUnit, parkingTx } from '../../../src/modules/parking/parking.shared';
 import { createLink } from '../../../src/modules/residents/residents.links.service';
 import { systemCtx } from '../../../src/types/context';
 import { events } from '../../helpers/auth';
-import { idemKey, makeUnit } from '../../helpers/society-setup';
+import { idemKey, makeUnit, memberOf } from '../../helpers/society-setup';
 import { parkingFile, parkingWorld, resetParking, type ParkingWorld } from '../../helpers/parking';
 
 /**
@@ -638,5 +649,278 @@ describe('jobs and guards', () => {
     expect((await w.c('get', '/parking/allotments', undefined, { query: { status: 'NOPE' } })).status).toBe(
       400,
     );
+  });
+});
+
+describe('gap tests: T19-33, BR-19-21 rollback, BR-19-14 / 16 rentals, §10 notifications, BR-19-52, BR-19-61', () => {
+  /** Rows of one template for one allotment: in-app (`inbox_items`) plus external channels (`notifications`). */
+  const sent = async (templateKey: string, sourceId: number, userId?: number) => {
+    const where = { societyId: w.sid, templateKey, sourceId, ...(userId ? { userId } : {}) };
+    return (await InboxItem.count({ where })) + (await Notification.count({ where }));
+  };
+
+  it('T19-33 the default Accountant role gets 403 PERMISSION_DENIED on POST /parking/allotments and writes nothing', async () => {
+    const s = await mkSlot(w);
+    const acc = await memberOf(w.society, 'accountant');
+    const r = await acc.c('post', '/parking/allotments', body(w, s.id), { headers: idemKey() });
+    expect(err(r)).toEqual([403, 'PERMISSION_DENIED']);
+    expect(await SlotAllotment.count({ where: { societyId: w.sid, slotId: s.id } })).toBe(0);
+  });
+
+  it('BR-19-21 a module 11 refusal (CHARGE_HEAD_NOT_FOUND, CHARGE_HEAD_ARCHIVED, NO_BILL_TO) rolls the allotment back', async () => {
+    const refusals: [number, string][] = [
+      [404, 'CHARGE_HEAD_NOT_FOUND'],
+      [422, 'CHARGE_HEAD_ARCHIVED'],
+      [422, 'NO_BILL_TO'],
+    ];
+    try {
+      for (const [status, code] of refusals) {
+        // activation charge refused
+        setParkingPorts({
+          money: {
+            createAdHoc: async () => {
+              throw new AppError(status, code, 'module 11 says no');
+            },
+          },
+        });
+        const s = await mkSlot(w);
+        const before = await AuditLog.count({
+          where: { societyId: w.sid, action: 'parking.allotment.created' },
+        });
+        events.length = 0;
+        const r = await post(
+          w,
+          '/parking/allotments',
+          body(w, s.id, 0, { chargeMode: 'MONTHLY_ADHOC', monthlyChargePaise: 50_000 }),
+        );
+        expect(err(r), code).toEqual([status, code]);
+        expect(await SlotAllotment.count({ where: { societyId: w.sid, slotId: s.id } })).toBe(0);
+        expect(
+          await AuditLog.count({ where: { societyId: w.sid, action: 'parking.allotment.created' } }),
+        ).toBe(before);
+        expect(events.filter(e => String(e.event).startsWith('parking.'))).toEqual([]);
+        // the activation charge passes, the one-time charge is refused: both roll back
+        let n = 0;
+        setParkingPorts({
+          money: {
+            createAdHoc: async (ctx, input, t) => {
+              if (++n === 2) throw new AppError(status, code, 'module 11 says no');
+              return realMoney.createAdHoc(ctx, input, t);
+            },
+          },
+        });
+        const r2 = await post(
+          w,
+          '/parking/allotments',
+          body(w, s.id, 0, {
+            chargeMode: 'MONTHLY_ADHOC',
+            monthlyChargePaise: 50_000,
+            oneTimeChargePaise: 10_000,
+          }),
+        );
+        expect(err(r2), `${code} one-time`).toEqual([status, code]);
+        expect(n).toBe(2);
+        expect(await SlotAllotment.count({ where: { societyId: w.sid, slotId: s.id } })).toBe(0);
+        expect(
+          await sequelize.query(
+            `SELECT id FROM invoices WHERE societyId = ? AND refType = 'slot_allotment' AND refId NOT IN (SELECT id FROM slot_allotments)`,
+            {
+              replacements: [w.sid],
+              type: QueryTypes.SELECT,
+            },
+          ),
+        ).toEqual([]);
+      }
+    } finally {
+      setParkingPorts();
+    }
+  });
+
+  it('BR-19-14 cancelling a SCHEDULED parent cancels its open rental with PARENT_ENDED', async () => {
+    const s = await mkSlot(w);
+    const parent = await allot(w, s.id, 0, { fromDate: '2026-12-01', toDate: '2026-12-31' });
+    expect(parent.status).toBe('SCHEDULED');
+    const child = await allot(w, s.id, 1, {
+      tenure: 'RENTED',
+      parentAllotmentId: parent.id,
+      fromDate: '2026-12-05',
+      toDate: '2026-12-20',
+    });
+    const c = await post(w, `/parking/allotments/${parent.id}/cancel`, { version: parent.version });
+    expect(c.status, JSON.stringify(c.body)).toBe(200);
+    expect(await SlotAllotment.findByPk(child.id)).toMatchObject({
+      status: 'CANCELLED',
+      endReason: 'PARENT_ENDED',
+    });
+    expect(
+      await AuditLog.count({
+        where: {
+          societyId: w.sid,
+          entityId: child.id,
+          action: 'parking.allotment.cancelled',
+          reason: 'PARENT_ENDED',
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it('BR-19-16 transferring a parent ends its open rental on transferDate − 1 with PARENT_ENDED; both flats are told', async () => {
+    const s = await mkSlot(w);
+    const parent = await allot(w, s.id, 0, { fromDate: '2026-11-01' });
+    const child = await allot(w, s.id, 1, {
+      tenure: 'RENTED',
+      parentAllotmentId: parent.id,
+      toDate: '2026-12-15',
+    });
+    const r = await post(w, `/parking/allotments/${parent.id}/transfer`, {
+      version: parent.version,
+      toUnitId: w.units[2]!.id,
+      transferDate: '2026-11-20',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(await SlotAllotment.findByPk(child.id)).toMatchObject({
+      status: 'ACTIVE',
+      toDate: '2026-11-19',
+      endReason: 'PARENT_ENDED',
+    });
+    expect(await sent('parking.allotment_ended', parent.id)).toBeGreaterThan(0);
+    expect(await sent('parking.allotment_ended', child.id)).toBeGreaterThan(0);
+    expect(await sent('parking.allotment_created', r.body.data.created.id)).toBeGreaterThan(0);
+    // the rental ends with the job on 20 November
+    setNow('2026-11-20T00:40:00Z');
+    await dailyFor(w.sid);
+    expect(await SlotAllotment.findByPk(child.id)).toMatchObject({
+      status: 'ENDED',
+      endReason: 'PARENT_ENDED',
+    });
+  });
+
+  it('§10 allotment_created on create, allotment_ended on end and on the daily expiry (once), allotment_conflict to admins', async () => {
+    const s = await mkSlot(w);
+    const a = await allot(w, s.id, 0, { fromDate: '2026-11-01', toDate: '2026-11-17' });
+    expect(await sent('parking.allotment_created', a.id)).toBeGreaterThan(0);
+    expect(await sent('parking.allotment_created', a.id, w.owners[0]!.userId)).toBeGreaterThan(0);
+    expect(await sent('parking.allotment_ended', a.id)).toBe(0);
+    // the daily job expires it on 18 November and tells the flat once, also when the run is repeated
+    setNow('2026-11-18T00:40:00Z');
+    await dailyFor(w.sid);
+    expect(await SlotAllotment.findByPk(a.id)).toMatchObject({ status: 'ENDED', endReason: 'EXPIRED' });
+    const once = await sent('parking.allotment_ended', a.id);
+    expect(once).toBeGreaterThan(0);
+    await SlotAllotment.update({ status: 'ACTIVE', endReason: null }, { where: { id: a.id } });
+    await dailyFor(w.sid); // a retried run (the row put back as if the first commit was lost after notify)
+    expect(await sent('parking.allotment_ended', a.id)).toBe(once);
+    setNow('2026-11-16T04:30:00Z');
+    // ended by a route: told once by the route
+    const s2 = await mkSlot(w);
+    const b = await allot(w, s2.id, 1, { fromDate: '2026-11-01' });
+    const e = await post(w, `/parking/allotments/${b.id}/end`, {
+      version: b.version,
+      toDate: '2026-11-10',
+      endReason: 'RELEASED',
+    });
+    expect(e.status).toBe(200);
+    expect(await sent('parking.allotment_ended', b.id)).toBeGreaterThan(0);
+    // a clash the daily job cannot activate: admins with parking.slots.edit are told
+    const s3 = await mkSlot(w);
+    await allot(w, s3.id, 2, { fromDate: '2026-11-01' });
+    const rogue = await SlotAllotment.create({
+      societyId: w.sid,
+      slotId: s3.id,
+      unitId: w.units[1]!.id,
+      tenure: 'SOCIETY_ALLOTTED',
+      status: 'SCHEDULED',
+      fromDate: '2026-11-16',
+      createdBy: null,
+      updatedBy: null,
+    } as never);
+    await dailyFor(w.sid);
+    expect(await sent('parking.allotment_conflict', rogue.id, w.adminId)).toBeGreaterThan(0);
+    await rogue.update({ status: 'CANCELLED', endReason: 'CANCELLED' });
+  });
+
+  it('BR-19-52 a WAITING entry moves NO_SLOT → ADDITIONAL when an allotment starts (route and daily job) and back when it ends', async () => {
+    const buildingId = (await Unit.findByPk(w.units[0]!.id))!.buildingId;
+    const flat = await makeUnit(w.c, buildingId, '702', 7);
+    const e = await ParkingWaitlist.create({
+      societyId: w.sid,
+      unitId: flat.id,
+      vehicleClass: 'FOUR_WHEELER',
+      priorityGroup: 'NO_SLOT',
+      queuedAt: new Date(),
+      createdBy: null,
+      updatedBy: null,
+    } as never);
+    const group = async () => (await ParkingWaitlist.findByPk(e.id))!.priorityGroup;
+    const s = await mkSlot(w);
+    const r = await post(w, '/parking/allotments', {
+      slotId: s.id,
+      unitId: flat.id,
+      tenure: 'SOCIETY_ALLOTTED',
+      fromDate: '2026-11-01',
+      chargeMode: 'NONE',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(await group()).toBe('ADDITIONAL');
+    const end = await post(w, `/parking/allotments/${r.body.data.id}/end`, {
+      version: r.body.data.version,
+      toDate: '2026-11-10',
+      endReason: 'RELEASED',
+    });
+    expect(end.status).toBe(200);
+    expect(await group()).toBe('NO_SLOT');
+    // a SCHEDULED allotment changes nothing until the daily job starts it
+    const later = await post(w, '/parking/allotments', {
+      slotId: s.id,
+      unitId: flat.id,
+      tenure: 'SOCIETY_ALLOTTED',
+      fromDate: '2026-11-17',
+      toDate: '2026-11-17',
+      chargeMode: 'NONE',
+    });
+    expect(later.body.data.status).toBe('SCHEDULED');
+    expect(await group()).toBe('NO_SLOT');
+    setNow('2026-11-17T00:40:00Z');
+    await dailyFor(w.sid);
+    expect(await group()).toBe('ADDITIONAL');
+    // and the expiry on the 18th moves it back
+    setNow('2026-11-18T00:40:00Z');
+    await dailyFor(w.sid);
+    expect(await group()).toBe('NO_SLOT');
+    await e.destroy();
+  });
+
+  it('BR-19-61 allotment writes and the daily job send parking.vehicles.changed (once per commit) to the gate room', async () => {
+    const gate = () =>
+      events.filter(e => e.room === `society:${w.sid}:gate` && e.event === 'parking.vehicles.changed');
+    const s = await mkSlot(w);
+    events.length = 0;
+    const a = await allot(w, s.id, 1, { fromDate: '2026-11-17', toDate: '2026-11-17' });
+    expect(gate()).toHaveLength(1);
+    expect(gate()[0]!.payload).toEqual({ changedAt: expect.any(String) });
+    events.length = 0;
+    setNow('2026-11-17T00:40:00Z');
+    await dailyFor(w.sid);
+    expect(gate().length).toBeGreaterThanOrEqual(1);
+    events.length = 0;
+    setNow('2026-11-18T00:40:00Z');
+    await dailyFor(w.sid);
+    expect(await SlotAllotment.findByPk(a.id)).toMatchObject({ status: 'ENDED' });
+    expect(gate().length).toBeGreaterThanOrEqual(1);
+    setNow('2026-11-16T04:30:00Z');
+    const s2 = await mkSlot(w);
+    const b = await allot(w, s2.id, 1, { fromDate: '2026-11-01' });
+    events.length = 0;
+    const t = await post(w, `/parking/allotments/${b.id}/transfer`, {
+      version: b.version,
+      toUnitId: w.units[2]!.id,
+      transferDate: '2026-11-20',
+    });
+    expect(t.status).toBe(201);
+    expect(gate()).toHaveLength(1); // one event for the transfer's end + create
+    const sch = await allot(w, (await mkSlot(w)).id, 0, { fromDate: '2026-12-01' });
+    events.length = 0;
+    await post(w, `/parking/allotments/${sch.id}/cancel`, { version: sch.version });
+    expect(gate()).toHaveLength(1);
   });
 });

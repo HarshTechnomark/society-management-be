@@ -2,6 +2,7 @@ import { Op, QueryTypes, type Transaction } from 'sequelize';
 import { ParkingSlot, ParkingWaitlist, sequelize } from '../../models';
 import { pageMeta, type PageMeta } from '../../utils/pagination';
 import { now } from '../../lib/clock';
+import { logger } from '../../lib/logger';
 import type { Ctx } from '../../types/context';
 import { AppError, ConflictError, UnprocessableError, type FieldError } from '../../utils/errors';
 import { assertMakerChecker } from '../access-control/access-control.policies';
@@ -144,6 +145,28 @@ function notifyResult(
 export async function runDraw(ctx: Ctx, body: RunDrawBody): Promise<DrawDto> {
   const societyId = societyIdOf(ctx);
   const today = todayOf(ctx);
+  // BR-19-57: the result file is stored before the rows that point at it; a rollback deletes it again (no orphan file)
+  let storedFileId: number | null = null;
+  try {
+    return await drawTx(ctx, body, societyId, today, id => (storedFileId = id));
+  } catch (err) {
+    if (storedFileId !== null)
+      await parkingPorts()
+        .files.deleteForRetention(storedFileId)
+        .catch(e =>
+          logger.error({ err: e, fileId: storedFileId }, 'parking draw: orphan result file not deleted'),
+        );
+    throw err;
+  }
+}
+
+function drawTx(
+  ctx: Ctx,
+  body: RunDrawBody,
+  societyId: number,
+  today: string,
+  onStored: (fileId: number) => void,
+): Promise<DrawDto> {
   return parkingTx(async t => {
     const slots = await ParkingSlot.findAll({
       where: { societyId, id: { [Op.in]: body.slotIds } },
@@ -223,6 +246,7 @@ export async function runDraw(ctx: Ctx, body: RunDrawBody): Promise<DrawDto> {
       contentType: 'application/json',
       ownerUserId: userIdOf(ctx),
     });
+    onStored(fileId);
     const rowOf = new Map(entries.map(e => [e.id, e]));
     for (const r of result.entries) {
       const e = rowOf.get(r.entryId)!;

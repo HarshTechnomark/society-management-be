@@ -51,6 +51,7 @@ import {
   unitLabels,
   unitNotFound,
   userIdOf,
+  vehiclesChangedAfterCommit,
 } from './parking.shared';
 import { allotmentMachine } from './parking.state';
 import { addDaysYmd } from './parking.time';
@@ -280,6 +281,7 @@ export async function createHolderAllotmentCore(
   );
   unitChangedAfterCommit(t, unit.id);
   slotsChangedAfterCommit(t, sid, [slot.id]);
+  vehiclesChangedAfterCommit(t, sid);
   touchReports(t, sid);
   return {
     allotment: await allotmentDto(sid, a, t),
@@ -411,6 +413,7 @@ export async function endAllotment(
     unitChangedAfterCommit(t, x.unitId);
   }
   slotsChangedAfterCommit(t, sid, [a.slotId]);
+  vehiclesChangedAfterCommit(t, sid);
   touchReports(t, sid);
   return { endedNow: endsNow };
 }

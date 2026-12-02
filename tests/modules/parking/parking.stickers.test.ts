@@ -1,7 +1,11 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditLog, Vehicle, VehicleSticker, closeDb } from '../../../src/models';
 import { parkingPortCalls, setParkingPorts } from '../../../src/modules/parking/parking.ports';
 import { UnprocessableError } from '../../../src/utils/errors';
+import { setNow } from '../../../src/lib/clock';
+import { dailyFor } from '../../../src/modules/parking/parking.allotments.jobs';
+import { entitlements } from '../../../src/modules/subscriptions/subscriptions.public';
+import { events } from '../../helpers/auth';
 import { setSetting } from '../../helpers/committee';
 import { idem } from '../../helpers/access';
 import { parkingWorld, pcount, resetParking, type ParkingWorld } from '../../helpers/parking';
@@ -245,5 +249,59 @@ describe('8.13 stickers and tags (BR-19-35 … 39)', () => {
     const foreignIssue = await issue({ vehicleId: v2.id });
     expect([foreignIssue.status, foreignIssue.body.code]).toEqual([404, 'VEHICLE_NOT_FOUND']);
     expect((await VehicleSticker.findByPk(s2.id))!.status).toBe('ISSUED');
+  });
+
+  it('BR-19-38 / 6.4 parking:daily expires an ISSUED sticker past validTo (audit, gate refresh); with the renewal cycle off it stays ISSUED', async () => {
+    await setSetting(w.sid, 'parking.stickerValidityMonths', 12);
+    const gate = () =>
+      events.filter(e => e.room === `society:${w.sid}:gate` && e.event === 'parking.vehicles.changed');
+    events.length = 0;
+    const r = await issue({ vehicleId, issuedOn: '2026-11-02' });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.data.validTo).toBe('2027-11-01');
+    // §9.3 a sticker write refreshes the guard cache (no plate in the payload)
+    expect(gate()).toEqual([
+      {
+        room: `society:${w.sid}:gate`,
+        event: 'parking.vehicles.changed',
+        payload: { changedAt: expect.any(String) },
+      },
+    ]);
+    const other = await newCar('MH12AB5555', 1);
+    const r2 = await issue({ vehicleId: other.id, issuedOn: '2026-11-02' });
+    expect(r2.status).toBe(201);
+    try {
+      // the last valid day: nothing expires
+      setNow('2027-11-01T00:40:00Z');
+      expect((await dailyFor(w.sid)).stickersExpired).toBe(0);
+      // renewal cycle off: stickers never expire
+      setNow('2027-11-02T00:40:00Z');
+      const orig = entitlements.isFeatureOn.bind(entitlements);
+      const spy = vi
+        .spyOn(entitlements, 'isFeatureOn')
+        .mockImplementation(async (sid, key) =>
+          key === 'parking.sticker_renewal_cycle' ? false : orig(sid, key),
+        );
+      expect((await dailyFor(w.sid)).stickersExpired).toBe(0);
+      expect((await VehicleSticker.findByPk(r.body.data.id))!.status).toBe('ISSUED');
+      spy.mockRestore();
+      events.length = 0;
+      const out = await dailyFor(w.sid);
+      expect(out.stickersExpired).toBe(2);
+      expect((await VehicleSticker.findByPk(r.body.data.id))!.status).toBe('EXPIRED');
+      expect((await VehicleSticker.findByPk(r2.body.data.id))!.status).toBe('EXPIRED');
+      const a = await AuditLog.findOne({
+        where: { action: 'parking.sticker.expired', entityId: r.body.data.id } as never,
+      });
+      expect(a).not.toBeNull();
+      expect(a!.after).toMatchObject({ status: 'EXPIRED' });
+      expect(gate().length).toBeGreaterThanOrEqual(1);
+      expect(JSON.stringify(gate())).not.toContain('MH12AB');
+      // a repeated run changes nothing
+      expect((await dailyFor(w.sid)).stickersExpired).toBe(0);
+      expect(await audits('parking.sticker.expired')).toBe(2);
+    } finally {
+      setNow('2026-11-16T04:30:00Z');
+    }
   });
 });

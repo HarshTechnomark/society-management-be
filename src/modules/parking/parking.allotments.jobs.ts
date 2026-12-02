@@ -114,6 +114,7 @@ export async function dailyFor(
         if (a.unitId) await recomputePriorityGroups(societyId, a.unitId, today, t);
         unitChangedAfterCommit(t, a.unitId);
         slotsChangedAfterCommit(t, societyId, [a.slotId]);
+        vehiclesChangedAfterCommit(t, societyId);
         touchReports(t, societyId);
         return 'activated' as const;
       });
@@ -132,9 +133,11 @@ export async function dailyFor(
   for (const e of expired) {
     try {
       const ended = await parkingTx(async t => {
-        await lockSlot(societyId, e.slotId, t, { allowArchived: true });
+        const slot = await lockSlot(societyId, e.slotId, t, { allowArchived: true });
         const a = await lockAllotment(societyId, e.id, t);
         if (a.status !== 'ACTIVE' || a.toDate === null || a.toDate >= today) return false;
+        // an end set by a route (end, transfer, swap, PATCH toDate) already told the flat; a natural expiry has no reason yet
+        const natural = a.endReason === null;
         const before = snapshot(a);
         await a.update(
           {
@@ -153,9 +156,26 @@ export async function dailyFor(
           after: snapshot(a),
           reason: a.endReason,
         });
+        // §10 `parking.allotment_ended` to the flat (once per allotment: the dedupe key survives a retried run)
+        if (natural && a.unitId) {
+          const unit = await Unit.findOne({ where: { id: a.unitId }, attributes: ['label'], transaction: t });
+          notifyAfterCommit(
+            t,
+            NOTIFY.allotmentEnded,
+            [{ unitId: a.unitId }],
+            allotNotifyData(a, slot.slotCode, unit?.label ?? ''),
+            {
+              societyId,
+              dedupeKey: `parking-allotment-ended:${a.id}`,
+              sourceType: ENTITY.allotment,
+              sourceId: a.id,
+            },
+          );
+        }
         if (a.unitId) await recomputePriorityGroups(societyId, a.unitId, today, t);
         unitChangedAfterCommit(t, a.unitId);
         slotsChangedAfterCommit(t, societyId, [a.slotId]);
+        vehiclesChangedAfterCommit(t, societyId);
         touchReports(t, societyId);
         return true;
       });

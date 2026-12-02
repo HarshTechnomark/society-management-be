@@ -1,5 +1,14 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AuditLog, Notification, ParkingWaitlist, Unit } from '../../../src/models';
+import { QueryTypes } from 'sequelize';
+import {
+  AuditLog,
+  InboxItem,
+  Notification,
+  ParkingWaitlist,
+  SlotAllotment,
+  Unit,
+  sequelize,
+} from '../../../src/models';
 import { setNow } from '../../../src/lib/clock';
 import { setParkingPorts } from '../../../src/modules/parking/parking.ports';
 import { acceptOffer } from '../../../src/modules/parking/parking.waitlist.service';
@@ -406,5 +415,87 @@ describe('T19-31 isolation, permission, plan', () => {
     // no sky-heights society in the test database: the seeder reports it and writes nothing
     expect(await seedWaitlistDemo()).toEqual({ created: [], skipped: ['sky-heights missing'] });
     expect(await Unit.count({ where: { societyId: w.sid } })).toBeGreaterThan(0);
+  });
+});
+
+describe('gap tests: offer reminder sent marker; a real accept (no stub)', () => {
+  it('9.1 a missed hourly run still sends the 24-hour reminder; a retried run does not send it twice', async () => {
+    await clearQueue();
+    const u1 = w.units[0]!.id;
+    await vehicle(w.sid, u1);
+    const s = await slot(w.sid, 'M-001');
+    const e = (await admin('post', '/parking/waitlist', { unitId: u1, vehicleClass: 'FOUR_WHEELER' })).body
+      .data;
+    const off = await admin('post', `/parking/waitlist/${e.id}/offer`, { version: 1, slotId: s.id });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+    expect(off.body.data.offerExpiresAt).toBe('2026-11-23T04:30:00.000Z');
+    const stored = `parking.waitlist_offer_expiring|parking-offer-expiring:${e.id}:2026-11-23T04:30:00.000Z`;
+    const rows = () => Notification.count({ where: { societyId: w.sid, dedupeKey: stored } });
+    setNow('2026-11-21T04:00:00Z'); // 48.5 h before: too early
+    expect((await runWaitlistOffers()).reminded).toBe(0);
+    setNow('2026-11-22T20:00:00Z'); // 8.5 h before: every run in the 24-hour hour was missed
+    expect((await runWaitlistOffers()).reminded).toBe(1);
+    const n = await rows();
+    expect(n).toBeGreaterThan(0);
+    expect((await runWaitlistOffers()).reminded).toBe(0); // retried run
+    setNow('2026-11-22T21:00:00Z');
+    expect((await runWaitlistOffers()).reminded).toBe(0); // next hourly run
+    expect(await rows()).toBe(n);
+  });
+
+  it('BR-19-55 / T19-40 a real accept re-checks conflicts, applies the default charges, tells the flat and shows in /me/parking', async () => {
+    await clearQueue();
+    const u3 = w.units[2]!.id;
+    await vehicle(w.sid, u3);
+    await setParkingSetting(w.sid, 'parking.defaultChargeMode', 'MONTHLY_ADHOC');
+    await setParkingSetting(w.sid, 'parking.defaultMonthlyChargeFourWheelerPaise', 40_000);
+    const s = await slot(w.sid, 'R-001');
+    const e = (await admin('post', '/parking/waitlist', { unitId: u3, vehicleClass: 'FOUR_WHEELER' })).body
+      .data;
+    expect(
+      (await admin('post', `/parking/waitlist/${e.id}/offer`, { version: 1, slotId: s.id })).status,
+    ).toBe(200);
+    // a row written around the service takes the slot: the accept re-checks BR-19-12 and changes nothing
+    const rogue = await holderAllotment(w.sid, s.id, w.units[0]!.id, '2026-11-01');
+    const clash = await owner(2)('post', `/me/parking/waitlist/${e.id}/accept`, { version: 2 });
+    expect(codeOf(clash)).toEqual([409, 'SLOT_ALREADY_ALLOTTED']);
+    expect((await entry(e.id)).status).toBe('OFFERED');
+    await rogue.update({ status: 'CANCELLED', endReason: 'CANCELLED' } as never);
+
+    const acc = await owner(2)('post', `/me/parking/waitlist/${e.id}/accept`, { version: 2 });
+    expect(acc.status, JSON.stringify(acc.body)).toBe(200);
+    expect(acc.body.data).toMatchObject({ status: 'ALLOTTED' });
+    const al = acc.body.data.allotment;
+    expect(al).toMatchObject({
+      slot: { id: s.id, slotCode: 'R-001' },
+      unit: { id: u3 },
+      tenure: 'SOCIETY_ALLOTTED',
+      source: 'WAITLIST',
+      status: 'ACTIVE',
+      fromDate: '2026-11-16',
+      chargeMode: 'MONTHLY_ADHOC',
+      monthlyChargePaise: 40_000,
+      lastBilledMonth: '2026-11',
+    });
+    const row = (await SlotAllotment.findByPk(al.id))!;
+    expect(row.source).toBe('WAITLIST');
+    const invoices = await sequelize.query<{ id: number }>(
+      `SELECT id FROM invoices WHERE societyId = ? AND refType = 'slot_allotment' AND refId = ?`,
+      { replacements: [w.sid, al.id], type: QueryTypes.SELECT },
+    );
+    expect(invoices).toHaveLength(1);
+    const told =
+      (await InboxItem.count({
+        where: { societyId: w.sid, templateKey: 'parking.allotment_created', sourceId: al.id },
+      })) +
+      (await Notification.count({
+        where: { societyId: w.sid, templateKey: 'parking.allotment_created', sourceId: al.id },
+      }));
+    expect(told).toBeGreaterThan(0);
+    const me = await owner(2)('get', '/me/parking');
+    expect(me.status).toBe(200);
+    const flat = me.body.data.units.find((x: { unitId: number }) => x.unitId === u3);
+    expect(flat.slots).toContainEqual(expect.objectContaining({ allotmentId: al.id, slotCode: 'R-001' }));
+    await setParkingSetting(w.sid, 'parking.defaultChargeMode', 'BILLING_RULE');
   });
 });

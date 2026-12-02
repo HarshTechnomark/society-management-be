@@ -457,8 +457,10 @@ export async function bulkCreateSlots(
   if (errors.length) throw new ValidationError(errors);
   const codes = values.map(v => v.slotCode);
   const dup = duplicateCodes(codes);
-  if (dup.length) throw slotCodeExists(dup);
   const ids = await parkingTx(async t => {
+    // BR-19-9: one 409 with every clashing code, the in-request duplicates and the codes that already exist together
+    if (dup.length)
+      throw slotCodeExists([...new Set([...dup, ...(await existingCodes(sid, [...new Set(codes)], t))])]);
     const unitRows = values
       .map(v => ({ unitId: v.unitId, usage: v.slotUsage }))
       .filter((x): x is { unitId: number; usage: SlotValues['slotUsage'] } => !!x.unitId)

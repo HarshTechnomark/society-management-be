@@ -1,3 +1,5 @@
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import { z } from 'zod';
 import { validate } from '../../middlewares/validate.middleware';
@@ -34,6 +36,7 @@ const h = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandle
 // parsed by `validate` with the route's Zod schemas
 const v = (req: Request) => req.valid as { query: any };
 
+const gzipAsync = promisify(gzip);
 const searchQuery = z.object({ q: z.string().trim().min(1).max(30) }).strict();
 const cacheQuery = z.object({ since: z.iso.datetime({ offset: true }).optional() }).strict();
 
@@ -60,6 +63,13 @@ r.get(
   validate({ query: cacheQuery }),
   h(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    return ok(res, await cacheFeed(req.ctx, v(req).query.since));
+    const feed = await cacheFeed(req.ctx, v(req).query.since);
+    // 8.23: the full snapshot (up to 20,000 items) is one gzip JSON body when the client accepts gzip
+    if (!feed.full || !req.acceptsEncodings('gzip')) return ok(res, feed);
+    const body = await gzipAsync(Buffer.from(JSON.stringify({ success: true, data: feed, message: 'OK' })));
+    res.vary('Accept-Encoding');
+    res.status(200).setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    return res.send(body);
   }),
 );

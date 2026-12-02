@@ -1,5 +1,5 @@
 import { Op } from 'sequelize';
-import { ParkingSlot, ParkingWaitlist } from '../../models';
+import { Notification, ParkingSlot, ParkingWaitlist } from '../../models';
 import { now } from '../../lib/clock';
 import { logger } from '../../lib/logger';
 import { registerProcessor, registerRepeatable } from '../../lib/queue';
@@ -12,8 +12,10 @@ import { offerNextRank, queueChangedAfterCommit } from './parking.waitlist.servi
 
 /**
  * Part 19.4 job `parking:waitlist-offers` (9.1, hourly): OFFERED entries past `offerExpiresAt` → EXPIRED (audit `parking.waitlist.expired`) and,
- * for a draw offer, the slot passes to the next WAITING rank (BR-19-55); `parking.waitlist_offer_expiring` once, in the run that falls in the
- * hour before the 24-hour mark (offers expiring in (23 h, 24 h]). Each entry changes in its own transaction under the slot and entry locks
+ * for a draw offer, the slot passes to the next WAITING rank (BR-19-55); `parking.waitlist_offer_expiring` once per offer, in the first run
+ * that finds it ending within 24 hours and not yet reminded (a missed hourly run still sends it). The dedupe key
+ * `parking-offer-expiring:<id>:<offerExpiresAt>` marks it sent: a retried or overlapping run skips it, and module 16 drops a racing duplicate
+ * (unique `recipientKey, channel, dedupeKey`); a new offer has a new deadline and so a new key. Each entry changes in its own transaction under the slot and entry locks
  * (status guard re-checked, so a repeated run changes nothing). Societies the module 05 guard or the plan stops are skipped.
  */
 const BATCH = 500;
@@ -30,10 +32,9 @@ export async function runWaitlistOffers(at: Date = now()): Promise<{ expired: nu
     ],
     limit: BATCH,
   });
-  const soonFrom = new Date(at.getTime() + (LIMITS.offerExpiringHours - 1) * 3_600_000);
   const soonTo = new Date(at.getTime() + LIMITS.offerExpiringHours * 3_600_000);
   const soon = await ParkingWaitlist.findAll({
-    where: { status: 'OFFERED', offerExpiresAt: { [Op.gt]: soonFrom, [Op.lte]: soonTo } },
+    where: { status: 'OFFERED', offerExpiresAt: { [Op.gt]: at, [Op.lte]: soonTo } },
     attributes: ['id', 'societyId'],
     order: [['id', 'ASC']],
     limit: BATCH,
@@ -56,7 +57,9 @@ export async function runWaitlistOffers(at: Date = now()): Promise<{ expired: nu
     try {
       if (!(await mayRun(row.societyId))) continue;
       const e = await ParkingWaitlist.findOne({ where: { id: row.id, status: 'OFFERED' } });
-      if (!e?.offeredSlotId || !e.offerExpiresAt) continue;
+      if (!e?.offeredSlotId || !e.offerExpiresAt || e.offerExpiresAt.getTime() <= at.getTime()) continue;
+      const dedupeKey = offerReminderKey(e.id, e.offerExpiresAt);
+      if (await reminderSent(e.societyId, dedupeKey)) continue;
       const slot = await ParkingSlot.findByPk(e.offeredSlotId, { attributes: ['slotCode'] });
       const label = (await unitLabels(e.societyId, [e.unitId])).get(e.unitId) ?? '';
       await notify(
@@ -69,7 +72,7 @@ export async function runWaitlistOffers(at: Date = now()): Promise<{ expired: nu
           vehicleClass: e.vehicleClass,
           offerExpiresAt: e.offerExpiresAt.toISOString(),
         },
-        { societyId: e.societyId },
+        { societyId: e.societyId, dedupeKey, sourceType: ENTITY.waitlist, sourceId: e.id },
       );
       reminded++;
     } catch (err) {
@@ -77,6 +80,15 @@ export async function runWaitlistOffers(at: Date = now()): Promise<{ expired: nu
     }
   }
   return { expired, reminded };
+}
+
+/** The caller dedupe key of one offer's 24-hour reminder (module 16 stores it as `<templateKey>|<key>`). */
+export const offerReminderKey = (id: number, offerExpiresAt: Date): string =>
+  `parking-offer-expiring:${id}:${offerExpiresAt.toISOString()}`;
+/** The sent marker: a notification row with that dedupe key exists for the society. */
+async function reminderSent(societyId: number, key: string): Promise<boolean> {
+  const stored = `${NOTIFY.waitlistOfferExpiring}|${key}`;
+  return (await Notification.count({ where: { societyId, dedupeKey: stored } })) > 0;
 }
 
 /** One expiry under the slot → entry locks; false when another run or an accept got there first. */

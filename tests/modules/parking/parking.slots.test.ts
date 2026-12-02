@@ -1,10 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { AuditLog, ParkingSlot, sequelize } from '../../../src/models';
+import { AuditLog, LocationNode, ParkingSlot, ParkingWaitlist, Unit, sequelize } from '../../../src/models';
 import { parkingPortCalls } from '../../../src/modules/parking/parking.ports';
 import { parkingReports } from '../../../src/modules/parking/parking.public';
 import { ReadTimeoutError } from '../../../src/modules/gate/gate.public';
 import { events } from '../../helpers/auth';
-import { idemKey } from '../../helpers/society-setup';
+import { createNode } from '../../../src/modules/society-setup/society-setup.locations.service';
+import { idemKey, makeUnit } from '../../helpers/society-setup';
 import { parkingWorld, pcount, resetParking, type ParkingWorld } from '../../helpers/parking';
 
 /** Part 19.1 slot register through the API: 8.2 to 8.5, 9.4 occupancy (T19-07, T19-08, T19-31 slot ids, T19-34, T19-35, T19-41, T19-42). */
@@ -408,5 +409,85 @@ describe('T19-31 another society’s slot id is 404 SLOT_NOT_FOUND on every slot
     for (const r of await Promise.all(calls))
       expect([r.status, r.body.code]).toEqual([404, 'SLOT_NOT_FOUND']);
     expect((await w.c('get', '/parking/slots/abc')).status).toBe(400);
+  });
+});
+
+describe('gap tests: BR-19-9 every clashing code, BR-19-4, BR-19-7, BR-19-8, 6.1 restore guard', () => {
+  it('BR-19-9 a bulk request with in-request duplicates and existing codes lists every clashing code in one 409', async () => {
+    await mkSlot(w, 'MX-1');
+    const r = await post(w, '/parking/slots/bulk', {
+      rows: [slotBody('MX-1'), slotBody('MX-2'), slotBody('mx-2'), slotBody('MX-3')],
+    });
+    expect([r.status, r.body.code]).toEqual([409, 'SLOT_CODE_EXISTS']);
+    expect(r.body.errors.map((e: { slotCode: string }) => e.slotCode).sort()).toEqual(['MX-1', 'MX-2']);
+    expect(await ParkingSlot.count({ where: { societyId: w.sid, slotCode: ['MX-2', 'MX-3'] } })).toBe(0);
+  });
+
+  it('BR-19-4 an archived location is 422 LOCATION_INVALID', async () => {
+    const node = await createNode(w.admin, w.sid, {
+      parentId: null,
+      nodeType: 'AREA',
+      areaType: 'BASEMENT_PARKING',
+      name: 'Old basement',
+    } as never);
+    await LocationNode.update({ status: 'ARCHIVED' }, { where: { id: node.id } });
+    const r = await post(w, '/parking/slots', slotBody('LI-1', { locationNodeId: node.id }));
+    expect([r.status, r.body.code]).toEqual([422, 'LOCATION_INVALID']);
+    const bulk = await post(w, '/parking/slots/bulk', {
+      range: { prefix: 'LI-', from: 2, to: 3 },
+      structureType: 'BASEMENT',
+      vehicleClass: 'FOUR_WHEELER',
+      locationNodeId: node.id,
+    });
+    expect([bulk.status, bulk.body.code]).toEqual([422, 'LOCATION_INVALID']);
+    expect(await ParkingSlot.count({ where: { societyId: w.sid, slotCode: ['LI-1', 'LI-2', 'LI-3'] } })).toBe(
+      0,
+    );
+  });
+
+  it('BR-19-8 archive is 409 SLOT_HAS_ALLOTMENTS while the slot is offered to a waitlist entry', async () => {
+    const s = await mkSlot(w, 'OF-1');
+    const e = await ParkingWaitlist.create({
+      societyId: w.sid,
+      unitId: w.units[2]!.id,
+      vehicleClass: 'FOUR_WHEELER',
+      priorityGroup: 'NO_SLOT',
+      queuedAt: new Date(),
+      status: 'OFFERED',
+      offeredSlotId: s.id,
+      offerSource: 'FIFO',
+      offeredAt: new Date(),
+      offerExpiresAt: new Date(Date.now() + 86_400_000),
+      createdBy: null,
+      updatedBy: null,
+    } as never);
+    const r = await post(w, `/parking/slots/${s.id}/archive`, { version: 1, reason: 'Closing it' });
+    expect([r.status, r.body.code]).toEqual([409, 'SLOT_HAS_ALLOTMENTS']);
+    expect((await ParkingSlot.findByPk(s.id))!.status).toBe('ACTIVE');
+    await e.update({ status: 'WITHDRAWN' } as never);
+    const ok = await post(w, `/parking/slots/${s.id}/archive`, { version: 1, reason: 'Closing it' });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+  });
+
+  it('BR-19-7 the linked unit cannot change while the slot is allotted', async () => {
+    const buildingId = (await Unit.findByPk(w.units[0]!.id))!.buildingId;
+    const pu = await makeUnit(w.c, buildingId, 'P071', 0, { unitType: 'PARKING_ONLY' });
+    const s = await mkSlot(w, 'UC-1');
+    await allot(w, s.id, 0);
+    const r = await w.c('patch', `/parking/slots/${s.id}`, { version: 1, unitId: pu.id });
+    expect([r.status, r.body.code]).toEqual([409, 'SLOT_HAS_ALLOTMENTS']);
+    expect((await ParkingSlot.findByPk(s.id))!.unitId).toBeNull();
+  });
+
+  it('6.1 restore is 422 PARKING_UNIT_INVALID when the linked unit is no longer an active PARKING_ONLY unit', async () => {
+    const buildingId = (await Unit.findByPk(w.units[0]!.id))!.buildingId;
+    const pu = await makeUnit(w.c, buildingId, 'P072', 0, { unitType: 'PARKING_ONLY' });
+    const s = await mkSlot(w, 'RU-1', { unitId: pu.id });
+    const a = await post(w, `/parking/slots/${s.id}/archive`, { version: 1, reason: 'Unit sold off' });
+    expect(a.status).toBe(200);
+    await Unit.update({ status: 'ARCHIVED', archivedAt: new Date() } as never, { where: { id: pu.id } });
+    const r = await post(w, `/parking/slots/${s.id}/restore`, { version: 2 });
+    expect([r.status, r.body.code]).toEqual([422, 'PARKING_UNIT_INVALID']);
+    expect((await ParkingSlot.findByPk(s.id))!.status).toBe('ARCHIVED');
   });
 });

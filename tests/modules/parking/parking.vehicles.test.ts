@@ -3,8 +3,10 @@ import { AuditLog, InboxItem, Notification, Vehicle, closeDb } from '../../../sr
 import { advance, setNow } from '../../../src/lib/clock';
 import { flushAcl } from '../../../src/modules/access-control/access-control.cache';
 import { parkingPortCalls } from '../../../src/modules/parking/parking.ports';
+import { resetRateLimits } from '../../../src/middlewares/rateLimit.middleware';
 import { setSetting } from '../../helpers/committee';
 import { idem } from '../../helpers/access';
+import { events } from '../../helpers/auth';
 import { parkingFile, parkingWorld, pcount, resetParking, type ParkingWorld } from '../../helpers/parking';
 
 afterAll(closeDb);
@@ -394,5 +396,68 @@ describe('8.11 / 8.19 vehicle registration (BR-19-23 … 27)', () => {
     const me = await s.owners[0]!.c('get', '/me/parking');
     expect([me.status, me.body.code]).toEqual([402, 'FEATURE_NOT_IN_PLAN']);
     await flushAcl();
+  });
+});
+
+describe('§9.3 realtime and §13 rate limits of the vehicle routes', () => {
+  let w: ParkingWorld;
+  beforeEach(async () => {
+    await resetParking();
+    w = await parkingWorld('PREMIUM');
+    await resetRateLimits();
+  }, 180_000);
+
+  it('§9.3 every vehicle write sends parking.vehicles.changed { changedAt } to society:<id>:gate, with no plate in the payload', async () => {
+    const gate = () => events.filter(e => e.room === `society:${w.sid}:gate`);
+    events.length = 0;
+    const a = await w.c('post', '/vehicles', car(w.units[0]!.id, 'MH12AB1234'), { headers: idem() });
+    expect(a.status).toBe(201);
+    expect(gate()).toEqual([
+      {
+        room: `society:${w.sid}:gate`,
+        event: 'parking.vehicles.changed',
+        payload: { changedAt: expect.any(String) },
+      },
+    ]);
+    expect(Number.isNaN(Date.parse(String(gate()[0]!.payload.changedAt)))).toBe(false);
+    events.length = 0;
+    const b = await w.c('post', `/vehicles/${a.body.data.id}/block`, {
+      version: 1,
+      reason: 'Parked on the ramp',
+    });
+    expect(b.status, JSON.stringify(b.body)).toBe(200);
+    events.length = 0;
+    const d = await w.c('post', `/vehicles/${a.body.data.id}/deactivate`, {
+      version: b.body.data.version,
+      reason: 'SOLD',
+    });
+    expect(d.status, JSON.stringify(d.body)).toBe(200);
+    expect(gate().map(e => e.event)).toEqual(['parking.vehicles.changed']);
+    expect(JSON.stringify(gate())).not.toContain('MH12AB1234');
+    // a refused write sends nothing
+    events.length = 0;
+    await w.c('post', '/vehicles', car(w.units[0]!.id, 'MH12AB0000'), { headers: idem() });
+    expect(gate()).toEqual([]);
+  });
+
+  it('§13 GET /vehicles/lookup allows 120 calls a minute per user, then 429 RATE_LIMITED', async () => {
+    for (let i = 0; i < 120; i++) {
+      const r = await w.c('get', '/vehicles/lookup', undefined, { query: { regNo: 'MH12AB1234' } });
+      expect(r.status, `call ${i + 1}`).toBe(200);
+    }
+    const over = await w.c('get', '/vehicles/lookup', undefined, { query: { regNo: 'MH12AB1234' } });
+    expect([over.status, over.body.code]).toEqual([429, 'RATE_LIMITED']);
+    // the limit is per route: the vehicle list still answers
+    expect((await w.c('get', '/vehicles')).status).toBe(200);
+    await resetRateLimits();
+  });
+
+  it('§13 GET /vehicles/export allows 10 exports an hour per user, then 429 RATE_LIMITED', async () => {
+    for (let i = 0; i < 10; i++)
+      expect((await w.c('get', '/vehicles/export')).status, `export ${i + 1}`).toBe(200);
+    const over = await w.c('get', '/vehicles/export');
+    expect([over.status, over.body.code]).toEqual([429, 'RATE_LIMITED']);
+    expect(await audits('parking.vehicle.exported')).toBe(10);
+    await resetRateLimits();
   });
 });

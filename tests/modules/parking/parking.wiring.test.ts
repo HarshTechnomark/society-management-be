@@ -5,6 +5,7 @@ import {
   ParkingViolation,
   ParkingWaitlist,
   SlotAllotment,
+  Unit,
   UnitResident,
   Vehicle,
   VehicleSticker,
@@ -36,6 +37,7 @@ import {
 } from '../../../src/modules/parking/parking.shared';
 import { parkingFile, parkingWorld, pcount, resetParking, type ParkingWorld } from '../../helpers/parking';
 import { idem } from '../../helpers/access';
+import { makeUnit } from '../../helpers/society-setup';
 
 afterAll(closeDb);
 
@@ -342,6 +344,40 @@ describe('module 19 foundation wiring', () => {
     expect(await parkingUnitGuard(w.sid, w.units[2]!.id)).toBe(ERR.unitHasParking);
   });
 
+  it('T19-28 second half: a flat whose only allotment has ended (or was cancelled, or is a guest booking) passes the unit guard', async () => {
+    const buildingId = (await Unit.findByPk(w.units[0]!.id))!.buildingId;
+    const flat = await makeUnit(w.c, buildingId, '905', 9);
+    const s = await slot(w.sid, 'T28-1');
+    const g = await slot(w.sid, 'T28-G', { slotUsage: 'GUEST', structureType: 'OPEN' });
+    const ended = await allot(w.sid, s.id, flat.id, { fromDate: '2026-10-01', toDate: '2026-10-31' });
+    expect(await parkingUnitGuard(w.sid, flat.id)).toBe(ERR.unitHasParking); // still ACTIVE on paper
+    await ended.update({ status: 'ENDED', endReason: 'EXPIRED', endedAt: new Date() } as never);
+    await allot(w.sid, s.id, flat.id, {
+      status: 'CANCELLED',
+      fromDate: '2026-12-01',
+      endReason: 'CANCELLED',
+      endedAt: new Date(),
+    });
+    await allot(w.sid, g.id, flat.id, {
+      tenure: 'GUEST',
+      status: 'ACTIVE',
+      fromDate: '2026-11-16',
+      toDate: '2026-11-16',
+      guestName: 'Visitor',
+      guestRegNo: 'MH12AB4444',
+      guestStartsAt: new Date('2026-11-16T04:00:00Z'),
+      guestEndsAt: new Date('2026-11-16T08:00:00Z'),
+    }); // a guest booking hosted by the flat does not count (non-guest allotments only)
+    expect(await parkingUnitGuard(w.sid, flat.id)).toBeNull();
+    const r = await w.c(
+      'post',
+      `/units/${flat.id}/archive`,
+      { version: (await Unit.findByPk(flat.id))!.version, reason: 'Merged flats' },
+      { headers: idem() },
+    );
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  });
+
   it('BR-19-30 / T19-29 module 09 hook: the leaving resident’s cars become INACTIVE RESIDENT_LEFT with stickers revoked; others unchanged', async () => {
     const unitId = w.units[1]!.id;
     const tenantCar = await vehicle(w.sid, unitId, 'KA01AB0001', {
@@ -384,7 +420,7 @@ describe('module 19 foundation wiring', () => {
     ).toBe('ER_DUP_ENTRY');
   });
 
-  it('8.12 public readers: slotsForUnit, listForUnit; part stubs answer 501; T19-42 touchReports only after commit', async () => {
+  it('8.12 public readers: slotsForUnit, listForUnit; parts filled the foundation stubs (no 501); T19-42 touchReports only after commit', async () => {
     expect(await parking.slotsForUnit(w.sid, w.units[0]!.id, '2026-11-16')).toEqual([
       { slotCode: 'L-001', tenure: 'SOCIETY_ALLOTTED' },
     ]);
