@@ -312,7 +312,14 @@ describe('T10-08 activation (US-10-02, F05, BR-10-11, BR-10-16)', () => {
         payload: { termId: x.draft.id, status: 'ACTIVE', reason: 'ACTIVATED' },
       },
     ]);
-    await settle();
+    // the messages go after the commit (the resident audience is read first): wait for them, not for a fixed time
+    await vi.waitFor(
+      () =>
+        expect(sent.map(s => s.template)).toEqual(
+          expect.arrayContaining(['committee.term_activated', 'committee.new_committee_announced']),
+        ),
+      { timeout: 30_000, interval: 50 },
+    );
     const activated = sent.find(s => s.template === 'committee.term_activated')!;
     expect(activated.userIds.sort()).toEqual(
       [x.rajesh, x.arjun, x.meera, x.farhan, x.lata].map(h => h.user.id).sort(),
@@ -327,6 +334,7 @@ describe('T10-08 activation (US-10-02, F05, BR-10-11, BR-10-16)', () => {
     const sent: string[] = [];
     setCommitteePorts({ notifications: { send: async template => void sent.push(template) } });
     expect((await activateNow(x, { announceToResidents: false })).status).toBe(200);
+    await vi.waitFor(() => expect(sent).toContain('committee.term_activated'), { timeout: 30_000, interval: 50 });
     await settle();
     expect(sent).toEqual(['committee.term_activated']);
   });
