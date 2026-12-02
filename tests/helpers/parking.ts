@@ -1,5 +1,5 @@
 import { QueryTypes } from 'sequelize';
-import { Society, sequelize } from '../../src/models';
+import { NotificationTemplate, Society, sequelize } from '../../src/models';
 import { setNow } from '../../src/lib/clock';
 import { registerResidents } from '../../src/modules/residents/residents.public';
 import { setResidentPorts } from '../../src/modules/residents/residents.ports';
@@ -8,6 +8,8 @@ import { createNode } from '../../src/modules/society-setup/society-setup.locati
 import { putPlaceholderFile } from '../../src/modules/society-setup/society-setup.ports';
 import { setParkingPorts } from '../../src/modules/parking/parking.ports';
 import { registerParking } from '../../src/modules/parking/parking.public';
+import { NOTIFY } from '../../src/modules/parking/parking.constants';
+import { dropTemplateCache } from '../../src/modules/communication/communication.templates';
 import type { Ctx } from '../../src/types/context';
 import { systemCtx } from '../../src/types/context';
 import { as, login, memberUser } from './access';
@@ -27,6 +29,10 @@ export async function resetParking(): Promise<void> {
   registerResidents();
   registerParking();
   placeholderFiles.clear();
+  // resetAll() keeps notification_templates (a platform seed), so a pool DB can hold parking rows written by older template text; drop them so
+  // the lazy path re-creates each row from the current definitions (same fix as resetGate)
+  await NotificationTemplate.destroy({ where: { templateKey: Object.values(NOTIFY) } });
+  dropTemplateCache();
   setNow('2026-11-16T04:30:00Z');
 }
 
