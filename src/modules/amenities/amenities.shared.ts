@@ -451,13 +451,17 @@ export function checkinUpdatedAfterCommit(
     }
   });
 }
-/** `notify()` of module 16 after commit; a failure is logged and never fails the write. */
+/**
+ * `notify()` of module 16 after commit; a failure is logged and never fails the write.
+ * `societyId` is required: module 16 resolves the template, the recipients and the delivery rows per society
+ * (without it every call failed with `NotifyError 500`).
+ */
 export function notifyAfterCommit(
   t: Transaction,
   templateKey: string,
   recipients: Recipient[],
   data: Record<string, unknown>,
-  opts: NotifyOptions = {},
+  opts: NotifyOptions & { societyId: number },
 ): void {
   if (!recipients.length) return;
   t.afterCommit(async () => {

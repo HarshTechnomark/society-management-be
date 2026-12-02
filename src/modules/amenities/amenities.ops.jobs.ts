@@ -3,7 +3,15 @@ import { AmenityRule, sequelize } from '../../models';
 import { now } from '../../lib/clock';
 import { logger } from '../../lib/logger';
 import { registerProcessor, registerRepeatable } from '../../lib/queue';
-import { AMENITIES_QUEUE, JOBS, JOB_SCHEDULE, LIMITS, NOTIFY, type AmenityJob } from './amenities.constants';
+import {
+  AMENITIES_QUEUE,
+  ENTITY,
+  JOBS,
+  JOB_SCHEDULE,
+  LIMITS,
+  NOTIFY,
+  type AmenityJob,
+} from './amenities.constants';
 import { jobMayRun } from './amenities.jobs';
 import { completeBooking, markNoShow, notifyData } from './amenities.ops.service';
 import { completionDue, noShowDue } from './amenities.rules';
@@ -159,7 +167,11 @@ export async function runReminders(at: Date = now()): Promise<number> {
           const b = await lockBooking(societyId, id, t);
           if (b.status !== 'CONFIRMED' || b.remindedAt || b.startAt.getTime() > until) return false;
           await b.update({ remindedAt: at }, { transaction: t });
-          notifyAfterCommit(t, NOTIFY.bookingReminder, [b.bookedByUserId], await notifyData(b, t));
+          notifyAfterCommit(t, NOTIFY.bookingReminder, [b.bookedByUserId], await notifyData(b, t), {
+            societyId,
+            sourceType: ENTITY.booking,
+            sourceId: b.id,
+          });
           return true;
         });
         if (sent) n += 1;

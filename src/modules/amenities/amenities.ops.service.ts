@@ -277,7 +277,11 @@ export async function markNoShow(ctx: Ctx, b: Booking, t: Transaction): Promise<
     before,
     after: snapshot(b),
   });
-  notifyAfterCommit(t, NOTIFY.bookingNoShow, [b.bookedByUserId], await notifyData(b, t));
+  notifyAfterCommit(t, NOTIFY.bookingNoShow, [b.bookedByUserId], await notifyData(b, t), {
+    societyId: b.societyId,
+    sourceType: ENTITY.booking,
+    sourceId: b.id,
+  });
   await gateEvent(t, b);
   realtime(t, b);
   availabilityChangedAfterCommit(t, b.societyId, b.amenityId, [b.localDate]);
@@ -341,6 +345,7 @@ export async function recordDamage(ctx: Ctx, id: number, input: DamageRecordInpu
       NOTIFY.damageRecorded,
       [row.bookedByUserId, { unitId: row.unitId, relation: 'ANY' }, { permission: PERM.bookingsApprove }],
       { ...(await notifyData(row, t)), amountPaise: input.amountPaise, note: input.note },
+      { societyId, sourceType: ENTITY.booking, sourceId: row.id },
     );
     realtime(t, row);
     touchReports(t, societyId);
@@ -451,14 +456,20 @@ export async function decideDamage(ctx: Ctx, id: number, input: DamageDecideInpu
       after: snapshot(row),
       reason: input.reason,
     });
-    notifyAfterCommit(t, NOTIFY.damageDecided, [row.bookedByUserId], {
-      ...(await notifyData(row, t)),
-      decision: input.decision,
-      chargedPaise: n(row.damageChargedPaise),
-      deductedPaise,
-      billedPaise: excessPaise,
-      reason: input.reason,
-    });
+    notifyAfterCommit(
+      t,
+      NOTIFY.damageDecided,
+      [row.bookedByUserId],
+      {
+        ...(await notifyData(row, t)),
+        decision: input.decision,
+        chargedPaise: n(row.damageChargedPaise),
+        deductedPaise,
+        billedPaise: excessPaise,
+        reason: input.reason,
+      },
+      { societyId, sourceType: ENTITY.booking, sourceId: row.id },
+    );
     realtime(t, row);
     touchReports(t, societyId);
     return row;

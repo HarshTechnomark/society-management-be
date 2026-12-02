@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { AuditLog, Booking, Invoice, Society } from '../../../src/models';
+import { AuditLog, Booking, InboxItem, Invoice, Notification, Society } from '../../../src/models';
 import { setNow } from '../../../src/lib/clock';
 import { placeholderFiles } from '../../../src/modules/societies/societies.ports';
 import { flushAcl } from '../../../src/modules/access-control/access-control.cache';
@@ -7,7 +7,7 @@ import { lifecycle } from '../../../src/modules/amenities/amenities.lifecycle';
 import { amenityPortCalls } from '../../../src/modules/amenities/amenities.ports';
 import { runComplete, runNoShow, runReminders } from '../../../src/modules/amenities/amenities.ops.jobs';
 import { runSettleDeposits } from '../../../src/modules/amenities/amenities.booking.jobs';
-import { LIMITS } from '../../../src/modules/amenities/amenities.constants';
+import { LIMITS, NOTIFY } from '../../../src/modules/amenities/amenities.constants';
 import { idem, lifecycleColumns } from '../../helpers/access';
 import { resetAmenities } from '../../helpers/amenities';
 import { setAmenitySetting } from '../../helpers/amenities-booking';
@@ -40,6 +40,14 @@ function stubSettle() {
     return b;
   });
 }
+/**
+ * Module 16 rows of a template for a booking: delivery rows (any channel or status) plus inbox items (IN_APP is the inbox).
+ * Proves `notify()` really ran: it used to fail with `NotifyError 500` when `societyId` was missing.
+ */
+const sent = async (key: string, bookingId: number) => {
+  const where = { sourceType: 'booking', sourceId: bookingId, templateKey: key };
+  return (await Notification.count({ where })) + (await InboxItem.count({ where }));
+};
 const gate = (path: string, body?: unknown) =>
   body === undefined ? w.guard('get', path) : w.guard('post', path, body, { headers: idem() });
 
@@ -215,6 +223,7 @@ describe('8.15 staff check-in, check-out and no-show', () => {
     expect(r.status).toBe(200);
     expect(r.body.data.status).toBe('NO_SHOW');
     expect((await Booking.findByPk(b.id))!.noShowAt).not.toBeNull();
+    expect(await sent(NOTIFY.bookingNoShow, b.id)).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -233,10 +242,13 @@ describe('9.1 jobs: no-show, complete, reminders', () => {
         where: { entityId: String(b.id), action: 'amenities.booking.no_show', actorRole: 'system' },
       }),
     ).toBe(1);
+    expect(await sent(NOTIFY.bookingNoShow, b.id)).toBeGreaterThanOrEqual(1);
+    const noShowSent = await sent(NOTIFY.bookingNoShow, b.id);
     await runNoShow(ist(date, '14:40')); // idempotent
     expect(
       await AuditLog.count({ where: { entityId: String(b.id), action: 'amenities.booking.no_show' } }),
     ).toBe(1);
+    expect(await sent(NOTIFY.bookingNoShow, b.id)).toBe(noShowSent);
     // T18-22: the deposit is later settled by the settlement job with deduction 0
     const held = await fakeDeposit((await Booking.findByPk(b.id))!, 'HELD');
     const settle = stubSettle();
@@ -366,8 +378,11 @@ describe('9.1 jobs: no-show, complete, reminders', () => {
     await runReminders(at);
     const row = (await Booking.findByPk(b.id))!;
     expect(row.remindedAt?.toISOString()).toBe(at.toISOString());
+    const reminded = await sent(NOTIFY.bookingReminder, b.id);
+    expect(reminded).toBeGreaterThanOrEqual(1);
     await runReminders(ist(dayIst(4), '22:00'));
     expect((await Booking.findByPk(b.id))!.remindedAt?.toISOString()).toBe(at.toISOString());
+    expect(await sent(NOTIFY.bookingReminder, b.id)).toBe(reminded);
   });
 });
 
@@ -392,6 +407,8 @@ describe('8.16 damage and 8.17 release deposit', () => {
     });
     expect(rec.status).toBe(200);
     expect(rec.body.data.damageStatus).toBe('PROPOSED');
+    expect(await sent(NOTIFY.damageRecorded, b.id)).toBeGreaterThanOrEqual(1);
+    expect(await sent(NOTIFY.damageDecided, b.id)).toBe(0);
     const over = await w.fm(
       'post',
       `/bookings/${b.id}/damage/decide`,
@@ -406,6 +423,7 @@ describe('8.16 damage and 8.17 release deposit', () => {
       { headers: idem() },
     );
     expect(r.status).toBe(200);
+    expect(await sent(NOTIFY.damageDecided, b.id)).toBeGreaterThanOrEqual(1);
     expect(settle).toHaveBeenCalledTimes(1);
     expect(settle.mock.calls[0]![2]).toMatchObject({ deductionPaise: 500_000 });
     const row = (await Booking.findByPk(b.id))!;
