@@ -2,7 +2,8 @@ import { registerTemplates, type NotifyChannel, type Template } from '../../lib/
 
 /**
  * Notification templates of module 03 (section 10) for the temporary `lib/notify.ts`; module 16 owns them later.
- * In-app and push channels are not sent by the stand-in (no recipient contact), so only SMS and email text is rendered.
+ * Module 16 renders the inbox item and the push of a legacy template from its e-mail subject and text (else the SMS), so a push-only
+ * template still returns `mail(title, body)`: an empty render showed the raw template key in the bell.
  */
 const t = (channels: NotifyChannel[], render: Template['render']): Template => ({
   channels,
@@ -30,8 +31,12 @@ registerTemplates({
       }The invitation is valid until ${d.expiresOn}.`,
     ),
   })),
-  'access.invitation_accepted': t(['PUSH'], () => ({})),
-  'access.invitation_declined': t(['PUSH'], () => ({})),
+  'access.invitation_accepted': t(['PUSH'], d =>
+    mail('Invitation accepted', `${d.inviteeName ?? 'Your invitee'} accepted your invitation and joined.`),
+  ),
+  'access.invitation_declined': t(['PUSH'], d =>
+    mail('Invitation declined', `${d.inviteeName ?? 'Your invitee'} declined your invitation.`),
+  ),
   'access.role_changed': t(['EMAIL'], d => ({
     ...mail('Your role changed', `Your role is now ${d.roleName}. Refresh the app to see your new menus.`),
   })),
@@ -54,9 +59,28 @@ registerTemplates({
       `Your access to ${d.societyName ?? 'the society'} has ended. Your records stay.`,
     ),
   })),
-  'access.grant_added': t(['PUSH'], () => ({})),
-  'access.grant_revoked': t(['PUSH'], () => ({})),
-  'access.grant_expiring': t(['PUSH'], () => ({})),
-  'access.grant_expired': t(['PUSH'], () => ({})),
-  'access.household_permissions_changed': t(['PUSH'], () => ({})),
+  'access.grant_added': t(['PUSH'], d =>
+    mail(
+      'New permission',
+      `You can now ${d.permission ? `use: ${d.permission}` : 'do more in the app'}. Refresh to see it.`,
+    ),
+  ),
+  'access.grant_revoked': t(['PUSH'], () =>
+    mail('Permission removed', 'An extra permission given to you was removed.'),
+  ),
+  'access.grant_expiring': t(['PUSH'], d =>
+    mail(
+      'Permission ends soon',
+      d.permission ? `The extra permission ${d.permission} ends soon.` : 'An extra permission ends soon.',
+    ),
+  ),
+  'access.grant_expired': t(['PUSH'], () =>
+    mail('Permission ended', 'An extra permission given for a limited time has ended.'),
+  ),
+  'access.household_permissions_changed': t(['PUSH'], d =>
+    mail(
+      'Your flat permissions changed',
+      `${d.ownerName ?? 'The flat owner'} changed what you can do for the flat.`,
+    ),
+  ),
 });

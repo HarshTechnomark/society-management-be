@@ -2,7 +2,7 @@ import { registerTemplates, type NotifyChannel, type Template } from '../../lib/
 
 /**
  * Notification templates of module 05 (section 10) for the temporary `lib/notify.ts`; module 16 owns them later.
- * In-app and push are not delivered by the stand-in, so templates whose only channels are in-app or push render nothing.
+ * Module 16 builds the inbox item and the push from the e-mail subject and text (else the SMS), so push-only templates return `mail()` too.
  */
 const t = (channels: NotifyChannel[], render: Template['render'], critical = false): Template => ({
   channels,
@@ -29,7 +29,9 @@ registerTemplates({
       `Your society is on a free trial until ${day(d.trialEndsAt)}.\nContinue the setup: ${d.link}`,
     ),
   })),
-  'societies.new_signup': t(['PUSH'], () => ({})),
+  'societies.new_signup': t(['PUSH'], d =>
+    mail('New society signed up', `${d.societyName}${d.city ? ` (${d.city})` : ''} started a free trial.`),
+  ),
   'societies.trial_ending': t(['EMAIL', 'WHATSAPP'], d => ({
     ...mail(
       `Your SocietyApp trial ends in ${d.daysLeft} day(s)`,
@@ -55,7 +57,12 @@ registerTemplates({
       `${d.societyName} is now on a paid SocietyApp plan. Thank you.`,
     ),
   })),
-  'societies.past_due': t(['PUSH'], () => ({})),
+  'societies.past_due': t(['PUSH'], d =>
+    mail(
+      'Subscription payment overdue',
+      `The SocietyApp subscription of ${d.societyName} is past due. Pay it in Settings, Subscription.`,
+    ),
+  ),
   'societies.suspended': t(
     ['SMS', 'EMAIL'],
     d => ({
@@ -115,7 +122,13 @@ registerTemplates({
       `${d.staffName} from SocietyApp support asks for ${d.scope === 'READ_ONLY' ? 'read-only' : 'read and write'} access to ${d.societyName} for ${d.durationMinutes} minutes (${d.grantCode}).\nApprove or deny: ${d.link}`,
     ),
   })),
-  'support_access.started': t(['PUSH'], () => ({})),
+  'support_access.started': t(['PUSH'], d => ({
+    ...mail(
+      'Support access started',
+      `SocietyApp support (${d.staffName}) now has ${d.scope === 'READ_ONLY' ? 'read-only' : 'read and write'} access to ${d.societyName} for ${d.durationMinutes} minutes (${d.grantCode}).`,
+    ),
+    ...(d.link ? { link: String(d.link) } : {}),
+  })),
   'support_access.emergency_started': t(
     ['SMS', 'EMAIL'],
     d => ({
@@ -136,7 +149,9 @@ registerTemplates({
   'support_access.revoked': t(['EMAIL'], d => ({
     ...mail(`Support access ${d.grantCode} revoked`, `The society revoked your access: ${d.reason}`),
   })),
-  'support_access.consent_expired': t(['PUSH'], () => ({})),
+  'support_access.consent_expired': t(['PUSH'], d =>
+    mail(`Support access ${d.grantCode} expired`, 'The society did not answer your request in time.'),
+  ),
   'support_access.ended_summary': t(['EMAIL'], d => ({
     ...mail(
       `Support access ${d.grantCode} has ended`,
