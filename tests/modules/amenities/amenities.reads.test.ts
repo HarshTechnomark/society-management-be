@@ -3,6 +3,7 @@ import { AuditLog, Booking } from '../../../src/models';
 import { setNow } from '../../../src/lib/clock';
 import { resetRateLimits } from '../../../src/middlewares/rateLimit.middleware';
 import { lifecycle } from '../../../src/modules/amenities/amenities.lifecycle';
+import { timelineLabel } from '../../../src/modules/amenities/amenities.reads.service';
 import { resetAmenities } from '../../helpers/amenities';
 import { dayIst, insertBooking, opsWorld, type OpsWorld } from '../../helpers/amenities-ops';
 
@@ -51,6 +52,52 @@ describe('8.10 admin list, detail, export', () => {
     expect([far.status, far.body.code]).toEqual([422, 'RANGE_TOO_LARGE']);
     const bad = await w.chair('get', '/bookings?status=NOPE&feePaise=1');
     expect(bad.status).toBe(400);
+  });
+
+  it('detail timeline: oldest first by time, then by audit id for the same instant (browser test: out of order)', async () => {
+    const b = await insertBooking(w, 'court', 2, {
+      date: dayIst(3),
+      start: '18:00',
+      end: '19:00',
+      status: 'CONFIRMED',
+    });
+    const audit = (action: string, createdAt: string) =>
+      AuditLog.create({
+        societyId: w.sid,
+        actorUserId: null,
+        actorName: 'System',
+        actorRole: 'system',
+        supportGrantId: null,
+        action,
+        entityType: 'booking',
+        entityId: String(b.id),
+        entityLabel: b.bookingNo,
+        before: null,
+        after: null,
+        reason: null,
+        ip: null,
+        userAgent: null,
+        requestId: null,
+        createdAt: new Date(createdAt),
+      } as never);
+    // inserted out of time order, two rows share one instant
+    await audit('amenities.booking.confirmed', '2026-11-10T04:31:40.000Z');
+    await audit('amenities.booking.created', '2026-11-10T04:31:05.000Z');
+    await audit('amenities.booking.checked_in', '2026-11-10T04:31:40.000Z');
+    const d = await w.chair('get', `/bookings/${b.id}`);
+    expect(d.status).toBe(200);
+    expect(d.body.data.timeline.map((t: { at: string }) => t.at)).toEqual([
+      '2026-11-10T04:31:05.000Z',
+      '2026-11-10T04:31:40.000Z',
+      '2026-11-10T04:31:40.000Z',
+    ]);
+    expect(d.body.data.timeline.map((t: { label: string }) => t.label)).toEqual(
+      ['amenities.booking.created', 'amenities.booking.confirmed', 'amenities.booking.checked_in'].map(
+        timelineLabel,
+      ),
+    );
+    const again = await w.chair('get', `/bookings/${b.id}`);
+    expect(again.body.data.timeline).toEqual(d.body.data.timeline);
   });
 
   it('detail: no token, relations, timeline from audit, allowedActions by permission; a HELD/PAYMENT read runs syncPayment', async () => {

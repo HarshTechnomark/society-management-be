@@ -305,7 +305,10 @@ async function detailOf(ctx: Ctx, b: Booking, audience: 'ADMIN' | 'RESIDENT') {
   const approval = b.approvalRequestId ? await publicStatus(societyId, APPROVAL_TYPE, b.id) : null;
   const log = await AuditLog.findAll({
     where: { societyId, entityType: ENTITY.booking, entityId: String(b.id) },
-    order: [['id', 'ASC']],
+    order: [
+      ['createdAt', 'ASC'],
+      ['id', 'ASC'],
+    ], // oldest first; the id settles rows of the same instant (the drawer shows minutes)
     attributes: ['action', 'actorName', 'reason', 'createdAt'],
   });
   const settings = await amenitySettings(societyId);
