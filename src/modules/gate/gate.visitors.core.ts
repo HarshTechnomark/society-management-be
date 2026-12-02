@@ -34,6 +34,7 @@ import {
   residentDecisionCheck,
 } from './gate.rules';
 import {
+  eventMeta,
   activeUnit,
   defaultGateNode,
   deferFail,
@@ -634,7 +635,7 @@ export async function recordGuardDecision(
       status: e.status,
       decision: input.decision,
       decidedByName: e.decidedByName,
-      clientEventId: input.clientEventId ?? null,
+      ...eventMeta(t, input.clientEventId),
       deviceId: site.deviceId,
     },
     t,
@@ -700,7 +701,7 @@ export async function cancelEntry(
     e,
     AUDIT.entryCancelled,
     { status: from },
-    { status: e.status, clientEventId: input.clientEventId ?? null, deviceId: site.deviceId },
+    { status: e.status, ...eventMeta(t, input.clientEventId), deviceId: site.deviceId },
     t,
     input.reason,
   );
@@ -754,7 +755,7 @@ export async function checkInEntry(
     e,
     AUDIT.entryCheckedIn,
     { status: 'APPROVED' },
-    { status: 'INSIDE', clientEventId: input.clientEventId ?? null, deviceId: site.deviceId },
+    { status: 'INSIDE', ...eventMeta(t, input.clientEventId), deviceId: site.deviceId },
     t,
   );
   emitEntry(t, e, { visitorName: visitor.name, mobile: visitor.mobile, unitLabel: label });
@@ -810,7 +811,7 @@ export async function exitEntry(
     {
       status: 'EXITED',
       admin: !!input.admin,
-      clientEventId: input.clientEventId ?? null,
+      ...eventMeta(t, input.clientEventId),
       deviceId: site.deviceId,
     },
     t,

@@ -96,8 +96,11 @@ Deviations from the spec (known, accepted):
   deliveries, keys and patrol scans have no `syncConflict` column (patrol uses `invalidReason = CLOCK_SKEW`). SOS raise, acknowledge and resolve
   always use the server time (`sos_alerts` has no device-time column; an SOS is acted on live).
 - Offline action replays (BR-17-57): decision, check-in, exit, cancel, collect, return, SOS acknowledge / resolve and key return have no row of
-  their own, so `gateEvents.apply` finds a replay through the audit row (`after.clientEventId`) and answers `DUPLICATE` (`REJECTED
-  CLIENT_EVENT_CONFLICT` when the same `clientEventId` names another target).
+  their own, so `gateEvents.apply` finds a replay through the audit row (`after.clientEventId`, looked up within the 72-hour cutoff plus 24 hours
+  on `ix_audit_action`) and answers `DUPLICATE` (`REJECTED CLIENT_EVENT_CONFLICT` when the same `clientEventId` names another target, also by
+  `targetClientEventId` for visitor entries and keys, or carries another payload: the cores write `after.payloadHash` through `eventMeta(t, id)`).
+  The target row is locked before the lookup, and the lookup is repeated outside the transaction snapshot, so two concurrent syncs of one event
+  give `APPLIED` + `DUPLICATE`.
 
 ## Rules for every part
 

@@ -9,6 +9,7 @@ import { decryptCode, deliveryCodeHash, encryptCode, randomDigits, sameHash } fr
 import { gatePorts } from './gate.ports';
 import { collectDecision, deviceTime } from './gate.rules';
 import {
+  eventMeta,
   activeUnit,
   defaultGateNode,
   deferFail,
@@ -235,7 +236,7 @@ export async function collectDelivery(
       after: {
         status: 'COLLECTED',
         method: input.method,
-        clientEventId: input.clientEventId ?? null,
+        ...eventMeta(t, input.clientEventId),
         deviceId: site.deviceId,
       },
       reason: d.overrideReason,
@@ -277,7 +278,7 @@ export async function returnDelivery(
       entityType: ENTITY.delivery,
       entityId: d.id,
       before: { status: 'AT_GATE' },
-      after: { status: 'RETURNED', clientEventId: input.clientEventId ?? null },
+      after: { status: 'RETURNED', ...eventMeta(t, input.clientEventId) },
       reason: input.reason,
       societyId,
     },

@@ -278,21 +278,61 @@ export async function replayOf<M extends Model>(
 }
 
 /**
+ * BR-17-57 for offline ACTIONS: while `gateEvents.apply` runs a handler, the hash of the event's payload is kept per transaction, and the cores add it
+ * to the action's audit row (`after.payloadHash`) next to `after.clientEventId`, so a later copy of the same `clientEventId` with other data is told
+ * apart (409 CLIENT_EVENT_CONFLICT) from a plain replay. Online writes carry no hash.
+ */
+const eventHashes = new WeakMap<Transaction, { clientEventId: string; hash: string }>();
+export async function withEventHash<T>(
+  t: Transaction,
+  clientEventId: string,
+  hash: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  eventHashes.set(t, { clientEventId, hash });
+  try {
+    return await fn();
+  } finally {
+    eventHashes.delete(t);
+  }
+}
+/** The `clientEventId` (and, for an offline event, `payloadHash`) fields of an action's audit `after`. */
+export function eventMeta(
+  t: Transaction,
+  clientEventId: string | null | undefined,
+): { clientEventId: string | null; payloadHash?: string } {
+  const m = eventHashes.get(t);
+  return m && clientEventId && m.clientEventId === clientEventId
+    ? { clientEventId, payloadHash: m.hash }
+    : { clientEventId: clientEventId ?? null };
+}
+
+/** An earlier action found by `actionReplayOf`: its entity id and the audit `after` fields used to compare the payload. */
+export interface PriorAction {
+  entityId: number;
+  payloadHash: string | null;
+  decision: string | null;
+}
+
+/**
  * BR-17-57 for gate ACTIONS (decision, check-in, exit, cancel, collect, return, SOS ack / resolve, key return): the action has no row of its own, so
- * its `clientEventId` lives in the audit row (`after.clientEventId`) written in the same transaction. Returns the entity id of the earlier action of
- * this `auditAction` with the same `clientEventId`, or null.
+ * its `clientEventId` lives in the audit row (`after.clientEventId`) written in the same transaction. Returns the earlier action of this
+ * `auditAction` with the same `clientEventId` recorded at or after `since` (BR-17-58: older events are rejected anyway, so the lookup stays a
+ * range scan of `ix_audit_action (societyId, action, createdAt)`), or null. Without `t` it reads the latest committed rows.
  */
 export async function actionReplayOf(
   societyId: number,
   auditAction: string,
   clientEventId: string | null | undefined,
+  since: Date,
   t?: Transaction,
-): Promise<number | null> {
+): Promise<PriorAction | null> {
   if (!clientEventId) return null;
   const row = await AuditLog.findOne({
     where: {
       societyId,
       action: auditAction,
+      createdAt: { [Op.gte]: since },
       [Op.and]: [
         sequelize.where(
           sequelize.fn(
@@ -303,10 +343,21 @@ export async function actionReplayOf(
         ),
       ],
     } as never,
-    attributes: ['entityId'],
+    attributes: ['entityId', 'after'],
+    order: [['createdAt', 'ASC']],
     transaction: t,
   });
-  return row ? Number((row as unknown as { entityId: string | number }).entityId) : null;
+  if (!row) return null;
+  const r = row as unknown as { entityId: string | number; after: unknown };
+  const after = (typeof r.after === 'string' ? JSON.parse(r.after) : (r.after ?? {})) as Record<
+    string,
+    unknown
+  >;
+  return {
+    entityId: Number(r.entityId),
+    payloadHash: typeof after.payloadHash === 'string' ? after.payloadHash : null,
+    decision: typeof after.decision === 'string' ? after.decision : null,
+  };
 }
 
 // ------------------------------------------------------------------ commit-then-fail (BR-17-16, BR-17-19, BR-17-35)

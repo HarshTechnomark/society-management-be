@@ -31,6 +31,7 @@ import { onDutyUserIds } from './gate.guards.core';
 import { createIncident } from './gate.incidents.core';
 import { istDateTimeText, sosEscalation, sosUnitFor } from './gate.rules';
 import {
+  eventMeta,
   activeUnit,
   assertLocationNode,
   emitAfterCommit,
@@ -327,7 +328,7 @@ export async function acknowledgeSos(
       entityType: ENTITY.sos,
       entityId: s.id,
       before: { status: 'RAISED' },
-      after: { status: 'ACKNOWLEDGED', clientEventId: meta.clientEventId ?? null },
+      after: { status: 'ACKNOWLEDGED', ...eventMeta(t, meta.clientEventId) },
       societyId,
     },
     t,
@@ -448,7 +449,7 @@ export async function resolveSos(
       entityType: ENTITY.sos,
       entityId: s.id,
       before: { status: from },
-      after: { status: s.status, incidentId: s.incidentId, clientEventId: input.clientEventId ?? null },
+      after: { status: s.status, incidentId: s.incidentId, ...eventMeta(t, input.clientEventId) },
       societyId,
     },
     t,

@@ -1,5 +1,7 @@
-import type { Transaction } from 'sequelize';
-import { VisitorEntry, sequelize } from '../../models';
+import { createHash } from 'node:crypto';
+import type { Model, ModelStatic, Transaction } from 'sequelize';
+import { Delivery, KeyRegisterEntry, SosAlert, VisitorEntry, sequelize } from '../../models';
+import { REDACT_KEY } from '../../lib/logger';
 import { now } from '../../lib/clock';
 import { AppError } from '../../utils/errors';
 import type { Ctx } from '../../types/context';
@@ -9,7 +11,7 @@ import { createIncident } from './gate.incidents.core';
 import { keyIssueHandler, keyReturnHandler } from './gate.keys.service';
 import { admitPass } from './gate.passes.core';
 import { patrolScanEvent } from './gate.patrol.service';
-import { actionReplayOf, isDeferred, notFound } from './gate.shared';
+import { actionReplayOf, isDeferred, notFound, withEventHash, type PriorAction } from './gate.shared';
 import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
 import { gateVisitorEventHandlers as gv } from './gate.gatevisitors.events';
@@ -165,28 +167,90 @@ const ACTION_AUDIT: Partial<Record<GateEventType, string>> = {
   KEY_RETURN: AUDIT.keyReturned,
 };
 
-/** A replayed action: `DUPLICATE` for the same target, `REJECTED CLIENT_EVENT_CONFLICT` when the same `clientEventId` names another target. */
+/** The row each action event changes (the handler locks it first) and whether the event may name it by `targetClientEventId`. */
+const ACTION_TARGET: Partial<Record<GateEventType, { model: ModelStatic<Model>; byClientEventId: boolean }>> =
+  {
+    VISITOR_ENTRY_DECISION: { model: VisitorEntry, byClientEventId: true },
+    VISITOR_ENTRY_CHECK_IN: { model: VisitorEntry, byClientEventId: true },
+    VISITOR_ENTRY_EXIT: { model: VisitorEntry, byClientEventId: true },
+    VISITOR_ENTRY_CANCEL: { model: VisitorEntry, byClientEventId: true },
+    DELIVERY_COLLECT: { model: Delivery, byClientEventId: false },
+    DELIVERY_RETURN: { model: Delivery, byClientEventId: false },
+    SOS_ACK: { model: SosAlert, byClientEventId: false },
+    SOS_RESOLVE: { model: SosAlert, byClientEventId: false },
+    KEY_RETURN: { model: KeyRegisterEntry, byClientEventId: true },
+  };
+
+/** Margin over the 72-hour offline cutoff for the replay lookup: the first copy may have been applied with a device clock running fast. */
+const REPLAY_MARGIN_HOURS = 24;
+
+/**
+ * BR-17-57: hash of the meaningful payload (keys sorted, secret-like keys such as a delivery `code` left out), stored with the action's audit row.
+ */
+export function payloadHash(payload: Record<string, unknown> | undefined): string {
+  const canon = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(canon)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(
+            Object.keys(v as Record<string, unknown>)
+              .filter(k => !REDACT_KEY.test(k) && (v as Record<string, unknown>)[k] !== undefined)
+              .sort()
+              .map(k => [k, canon((v as Record<string, unknown>)[k])]),
+          )
+        : v;
+  return createHash('sha256')
+    .update(JSON.stringify(canon(payload ?? {})))
+    .digest('hex')
+    .slice(0, 32);
+}
+
+/**
+ * A replayed action: `DUPLICATE` for the same target and payload, `REJECTED CLIENT_EVENT_CONFLICT` when the same `clientEventId` names another target
+ * or carries other data. The target row is locked first (the handler would lock it anyway, so the lock order is unchanged): a concurrent sync of the
+ * same event waits here until the first commits and then finds its audit row. That second look reads outside `t`, because under REPEATABLE READ a
+ * plain read inside `t` may still see the snapshot taken before the first copy committed.
+ */
 async function actionReplay(
   ctx: Ctx,
   event: GateEvent,
   entityType: string,
+  hash: string,
   t: Transaction,
 ): Promise<GateEventResult | null> {
   const action = ACTION_AUDIT[event.type];
-  if (!action) return null;
-  const prior = await actionReplayOf(ctx.society!.id, action, event.clientEventId, t);
-  if (prior === null) return null;
+  if (!action || !event.clientEventId) return null;
+  const societyId = ctx.society!.id;
+  const spec = ACTION_TARGET[event.type];
   let target = event.targetId ?? null;
-  if (!target && event.targetClientEventId && entityType === ENTITY.visitorEntry)
+  if (!target && event.targetClientEventId && spec?.byClientEventId)
     target =
       (
-        await VisitorEntry.findOne({
-          where: { societyId: ctx.society!.id, clientEventId: event.targetClientEventId },
+        (await spec.model.findOne({
+          where: { societyId, clientEventId: event.targetClientEventId } as never,
           attributes: ['id'],
           transaction: t,
-        })
+        })) as unknown as { id: number } | null
       )?.id ?? null;
-  if (target !== null && target !== prior)
+  if (target !== null && spec)
+    await spec.model.findOne({
+      where: { id: target, societyId } as never,
+      attributes: ['id'],
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+  const since = new Date(now().getTime() - (LIMITS.offlineMaxHours + REPLAY_MARGIN_HOURS) * 3_600_000);
+  const prior: PriorAction | null =
+    (await actionReplayOf(societyId, action, event.clientEventId, since, t)) ??
+    (await actionReplayOf(societyId, action, event.clientEventId, since));
+  if (prior === null) return null;
+  const decision = event.payload?.decision;
+  const differs =
+    (target !== null && target !== prior.entityId) ||
+    (prior.payloadHash !== null
+      ? prior.payloadHash !== hash
+      : prior.decision !== null && typeof decision === 'string' && decision !== prior.decision);
+  if (differs)
     return {
       status: 'REJECTED',
       entityType,
@@ -194,7 +258,7 @@ async function actionReplay(
       code: ERR.clientEventConflict,
       message: 'This offline event was already applied with different data',
     };
-  return { status: 'DUPLICATE', entityType, entityId: prior };
+  return { status: 'DUPLICATE', entityType, entityId: prior.entityId };
 }
 
 /**
@@ -236,7 +300,8 @@ export async function applyGateEvent(
       code: ERR.offlineTooOld,
       message: 'Offline event older than 72 hours',
     };
-  const replay = await actionReplay(ctx, event, entityGuess, t);
+  const hash = payloadHash(event.payload);
+  const replay = await actionReplay(ctx, event, entityGuess, hash, t);
   if (replay) return replay;
   // a savepoint per event: a REJECTED event leaves no partial rows and no after-commit side effects in module 27's transaction
   const hooks = (t as unknown as { _afterCommitHooks: unknown[] })._afterCommitHooks;
@@ -247,7 +312,9 @@ export async function applyGateEvent(
     hooks.length = mark;
   };
   try {
-    const r = await fn(ctx, site, event, t);
+    const r = event.clientEventId
+      ? await withEventHash(t, event.clientEventId, hash, () => fn(ctx, site, event, t))
+      : await fn(ctx, site, event, t);
     if (isDeferred(r))
       // the deferred counter (hit count, timeout, wrong code) must persist, so the savepoint is kept
       return {

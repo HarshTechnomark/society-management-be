@@ -13,6 +13,7 @@ import { assertSocietyUser } from './gate.cards.service';
 import type { GateEventHandler } from './gate.events';
 import { assertDueBack, deviceTime } from './gate.rules';
 import {
+  eventMeta,
   activeUnit,
   assertLocationNode,
   lockRow,
@@ -272,7 +273,7 @@ export async function returnKey(
         depositStatus: k.depositStatus,
         deductionPaise: deduction,
         deviceId: site.deviceId,
-        clientEventId: input.clientEventId ?? null,
+        ...eventMeta(t, input.clientEventId),
       },
       reason: input.note || null,
       societyId,

@@ -301,6 +301,23 @@ describe('offline events, isolation, permissions, plan', () => {
       'DUPLICATE',
     );
     expect((await KeyRegisterEntry.findByPk(a.entityId!))!.status).toBe('RETURNED');
+    // BR-17-57: the same clientEventId naming another key (by targetClientEventId) or carrying another note is CLIENT_EVENT_CONFLICT
+    const issue2 = {
+      ...issueEv,
+      clientEventId: ceid(),
+      payload: vendor({ keyTag: 'pump-room', keyLabel: 'Pump room' }),
+    };
+    const b = await sequelize.transaction(t => gateEvents.apply(w.guard, issue2, t, w.site));
+    expect(b.status).toBe('APPLIED');
+    const other = await sequelize.transaction(t =>
+      gateEvents.apply(w.guard, { ...retEv, targetClientEventId: issue2.clientEventId }, t, w.site),
+    );
+    expect(other).toMatchObject({ status: 'REJECTED', code: 'CLIENT_EVENT_CONFLICT' });
+    expect((await KeyRegisterEntry.findByPk(b.entityId!))!.status).toBe('OUT');
+    const changed = await sequelize.transaction(t =>
+      gateEvents.apply(w.guard, { ...retEv, payload: { note: 'Another note' } }, t, w.site),
+    );
+    expect(changed).toMatchObject({ status: 'REJECTED', code: 'CLIENT_EVENT_CONFLICT' });
     const missing = await sequelize.transaction(t =>
       gateEvents.apply(
         w.guard,
