@@ -1,4 +1,5 @@
 import { communicationPlatformRoutes } from './modules/communication/communication.platform.routes';
+import { amenitiesBookingRoutes } from './modules/amenities/amenities.booking.routes';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -74,6 +75,7 @@ import { gateCardRoutes } from './modules/gate/gate.cards.routes';
 import { gateKeyRoutes } from './modules/gate/gate.keys.routes';
 import { gateDeliveryRoutes } from './modules/gate/gate.gatedeliveries.routes';
 import { gateBootstrapRoutes } from './modules/gate/gate.bootstrap.routes';
+import { amenitiesCatalogueRoutes } from './modules/amenities/amenities.catalogue.routes';
 import { requestMetrics } from './modules/platform-ops/platform-ops.metrics';
 import { platformIpAllowlist } from './modules/platform-ops/platform-ops.ip-allowlist';
 import './modules/auth/auth.templates';
@@ -83,6 +85,9 @@ import './modules/platform-ops/platform-ops.templates';
 import './modules/society-setup/society-setup.templates';
 import './modules/residents/residents.templates';
 import './modules/committee/committee.templates';
+import { amenitiesReportsRoutes } from './modules/amenities/amenities.reports.routes';
+import { amenitiesReadsRoutes } from './modules/amenities/amenities.reads.routes';
+import { amenitiesOpsRoutes } from './modules/amenities/amenities.ops.routes';
 
 /**
  * Express assembly. Order of the request pipeline: requestId > helmet/cors/cookies > appContext > csrf > auth > routes > error handler.
@@ -218,6 +223,11 @@ export function createApp(): Express {
   api.use(gateKeyRoutes);
   api.use(gateDeliveryRoutes); // module 17.2: gate deliveries and the unknown vehicle report
   api.use(gateBootstrapRoutes); // module 17.2: offline bootstrap and gate summary
+  api.use(amenitiesReportsRoutes); // module 18.3: mount before 18.1's /amenities/:id
+  api.use(amenitiesReadsRoutes); // module 18.3: booking reads, resident bookings, ICS
+  api.use(amenitiesOpsRoutes); // module 18.3: check-in, no-show, damage, deposit release, gate
+  api.use(amenitiesCatalogueRoutes); // module 18.1: amenities, rules, blackouts, availability, calendar, /me/amenities
+  api.use(amenitiesBookingRoutes); // module 18.2: quote, create, pay, accept-offer, cancel
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 

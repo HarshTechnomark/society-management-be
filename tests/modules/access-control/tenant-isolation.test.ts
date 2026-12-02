@@ -590,6 +590,35 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/sos/:id/cancel',
       'GET /security/incidents/:id',
       'PATCH /security/incidents/:id',
+      // module 18 (18.1): another society's amenity id is 404 AMENITY_NOT_FOUND on every amenity route, the /me availability included
+      // (tests/modules/amenities/amenities.catalogue.test.ts, T18-26), and another society's blackout id is 404 BLACKOUT_NOT_FOUND
+      // (tests/modules/amenities/amenities.blackouts.test.ts, T18-26)
+      'GET /amenities/:id',
+      'PATCH /amenities/:id',
+      'DELETE /amenities/:id',
+      'PUT /amenities/:id/rules',
+      'POST /amenities/:id/status',
+      'GET /amenities/:id/availability',
+      'GET /me/amenities/:id/availability',
+      'PATCH /amenities/blackouts/:id',
+      'DELETE /amenities/blackouts/:id',
+      // module 18 (18.3): another society's booking id is 404 BOOKING_NOT_FOUND on every read and operation route, and another flat's booking is
+      // 404 on the /me routes (tests/modules/amenities/amenities.reads.test.ts, T18-26, T18-27)
+      'GET /bookings/:id',
+      'POST /bookings/:id/check-in',
+      'POST /bookings/:id/check-out',
+      'POST /bookings/:id/no-show',
+      'POST /bookings/:id/damage',
+      'POST /bookings/:id/damage/decide',
+      'POST /bookings/:id/release-deposit',
+      'GET /me/bookings/:id',
+      'GET /me/bookings/:id/calendar.ics',
+      // module 18 (18.2): another society's booking id is 404 BOOKING_NOT_FOUND on the admin cancel route, and another flat's booking is 404 on the
+      // /me pay, accept-offer and cancel routes (tests/modules/amenities/amenities.booking.http.test.ts, T18-26 and T18-27)
+      'POST /me/bookings/:id/pay',
+      'POST /me/bookings/:id/accept-offer',
+      'POST /me/bookings/:id/cancel',
+      'POST /bookings/:id/cancel',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))
