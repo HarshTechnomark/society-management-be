@@ -108,13 +108,18 @@ describe('BR-19-23 registration numbers (T19-01, T19-02)', () => {
     expect(classifyPlate('MH12AB1234!', YY)).toBeNull();
     expect(classifyPlate('MH12AB12345678', YY)).toBeNull(); // 14 characters
   });
-  it('BR-19-23 four characters is the minimum: MH12 parses as a standard plate (district 1, number 0002); other text is OTHER', () => {
-    // the standard parse `^([A-Z]{2})([0-9]{1,2})([A-Z]{0,3})([0-9]{1,4})$` reads MH12 as MH + 1 + 2 (spec, literal)
-    expect(classifyPlate('MH12', YY)).toEqual({ regNo: 'MH010002', plateFormat: 'STANDARD' });
-    expect(normaliseRegNo('MH 12', { yearYY: YY, allowOther: false })).toEqual({
-      regNo: 'MH010002',
-      plateFormat: 'STANDARD',
-    });
+  it('BR-19-23 an incomplete standard plate is refused: MH12 and MH 12 AB have no number; other text is OTHER', () => {
+    // a known state code with only a district (and series) is never read as district 1 + number 2
+    expect(classifyPlate('MH12', YY)).toBeNull();
+    expect(classifyPlate('MH 12 AB', YY)).toBeNull();
+    expect(classifyPlate('DL 3C', YY)).toBeNull();
+    for (const raw of ['MH12', 'mh-12', 'MH 12 AB'])
+      for (const allowOther of [true, false])
+        expect(code(() => normaliseRegNo(raw, { yearYY: YY, allowOther }))).toBe('VEHICLE_NUMBER_INVALID');
+    // old format without series letters: a two-digit district and a 1-4 digit number
+    expect(classifyPlate('MH 12 1234', YY)).toEqual({ regNo: 'MH121234', plateFormat: 'STANDARD' });
+    expect(classifyPlate('MH121', YY)).toEqual({ regNo: 'MH120001', plateFormat: 'STANDARD' });
+    expect(classifyPlate('DL 3C 1234', YY)).toEqual({ regNo: 'DL03C1234', plateFormat: 'STANDARD' });
     expect(classifyPlate('MH10', YY)).toBeNull(); // number 0000
     expect(classifyPlate('ABCD', YY)).toEqual({ regNo: 'ABCD', plateFormat: 'OTHER' });
     expect(normaliseRegNo('ABCD', { yearYY: YY, allowOther: true }).plateFormat).toBe('OTHER');

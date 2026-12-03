@@ -52,6 +52,10 @@ export function roundHalfUpDiv(a: number | bigint, b: number | bigint): number {
 const STRIP = /[\s.-]/g;
 const BH = /^([0-9]{2})BH[0-9]{4}[A-Z]{1,2}$/;
 const STD_PARSE = /^([A-Z]{2})([0-9]{1,2})([A-Z]{0,3})([0-9]{1,4})$/;
+/** A standard plate with no series letters has a two-digit district (old format `MH 12 1234`); `MH12` is never district 1 + number 2. */
+const STD_NO_SERIES = /^[A-Z]{2}[0-9]{2}[0-9]{1,4}$/;
+/** A known state code and district (and maybe series letters) with no number: an incomplete standard plate (`MH12`, `MH 12 AB`). */
+const STD_INCOMPLETE = /^([A-Z]{2})[0-9]{1,2}[A-Z]{0,3}$/;
 const STD_FINAL = /^[A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}$/;
 /** A known state code with a series and a number of five or more digits: a mistyped standard plate, never OTHER (T19-01 `MH12AB12345`). */
 const STD_TYPO = /^([A-Z]{2})[0-9]{1,2}[A-Z]{1,3}[0-9]{5,}$/;
@@ -72,10 +76,13 @@ export function classifyPlate(raw: string, yearYY: number): NormalisedPlate | nu
     const yy = Number(bh[1]);
     if (yy >= 21 && yy <= yearYY) return { regNo: s, plateFormat: 'BH_SERIES' };
   }
+  const incomplete = STD_INCOMPLETE.exec(s);
+  if (incomplete && STATES.has(incomplete[1]!)) return null;
   const m = STD_PARSE.exec(s);
   if (m) {
     const [, state, district, series, number] = m as unknown as [string, string, string, string, string];
     if (!STATES.has(state)) return { regNo: s, plateFormat: 'OTHER' };
+    if (series === '' && !STD_NO_SERIES.test(s)) return null;
     const num = number.padStart(4, '0');
     if (num === '0000') return null;
     const out = `${state}${district.padStart(2, '0')}${series}${num}`;

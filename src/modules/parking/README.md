@@ -76,7 +76,7 @@ template keys as future metadata in module 16. `tests/helpers/auth.ts` now trunc
 - Lock order (BR-19-12 / BR-19-17): `parkingTx` → `lockUnit` (when a flat is involved) → `lockSlot` / `lockSlots` (ascending id) → allotment / entry rows. Never check overlaps without the slot lock.
 - Services take `ctx` (never `req`/`res`); times from `lib/clock`; zone from `tzOf(ctx)`; audit in the same transaction (`auditParking`, `snapshot`); notify / realtime / `touchReports` after commit; optimistic `version` on every PATCH and state action (`409 STALE_VERSION`); `Idempotency-Key` on creates.
 - Money only through `parkingPorts().money.createAdHoc` (heads `CHARGE_HEAD.*`, `REF_TYPE.*`); module 11 errors pass through and roll back the write (`BILLING_PASS_THROUGH`); fines only through `parkingPorts().ruleViolations.create`. Never write other modules' tables.
-- Registration numbers through `normaliseRegNo` / `normaliseForLookup` only (BR-19-23). Reporter fields only in `violationAdminDtos` and audit rows.
+- Registration numbers through `normaliseRegNo` / `normaliseForLookup` only (BR-19-23). Stricter than the spec's literal parse (user decision, 2026-12-03): a known state code with only a district and maybe series letters (`MH12`, `MH 12 AB`) is an incomplete plate, `422 VEHICLE_NUMBER_INVALID`, never OTHER; a standard plate with no series letters needs a two-digit district (`MH 12 1234`, `MH121` → `MH120001`). Reporter fields only in `violationAdminDtos` and audit rows.
 - Tests in `tests/modules/parking/<part prefix>.*.test.ts` with `parkingWorld()`; swap ports with `setParkingPorts({ … })`; one file at a time, `--maxWorkers=1`, pool database only.
 
 ## The four backend parts (parallel)
