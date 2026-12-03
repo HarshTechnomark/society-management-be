@@ -134,6 +134,12 @@ import { Amenity } from './amenity.model';
 import { AmenityRule } from './amenity-rule.model';
 import { AmenityBlackout } from './amenity-blackout.model';
 import { Booking } from './booking.model';
+import { ParkingSlot } from './parking-slot.model';
+import { SlotAllotment } from './slot-allotment.model';
+import { Vehicle } from './vehicle.model';
+import { VehicleSticker } from './vehicle-sticker.model';
+import { ParkingViolation } from './parking-violation.model';
+import { ParkingWaitlist } from './parking-waitlist.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -284,6 +290,12 @@ const models = {
   AmenityRule,
   AmenityBlackout,
   Booking,
+  ParkingSlot,
+  SlotAllotment,
+  Vehicle,
+  VehicleSticker,
+  ParkingViolation,
+  ParkingWaitlist,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -676,6 +688,40 @@ Booking.belongsTo(AmenityBlackout, { foreignKey: 'blackoutId' });
 Booking.belongsTo(Unit, { foreignKey: 'unitId' });
 Booking.belongsTo(User, { as: 'bookedBy', foreignKey: 'bookedByUserId' });
 
+// Module 19 associations (section 7). File ids (`documentFileId`, RC / insurance / PUC, `photoFileIds`, `drawResultFileId`) are plain ids (module 01
+// owns files); invoices are read through module 11; `evMeterId` (module 21) and `ruleViolationId` (module 23) are plain ids until those modules exist.
+ParkingSlot.belongsTo(Society, { foreignKey: 'societyId' });
+ParkingSlot.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
+ParkingSlot.belongsTo(Unit, { as: 'parkingUnit', foreignKey: 'unitId' });
+ParkingSlot.hasMany(SlotAllotment, { foreignKey: 'slotId' });
+ParkingSlot.hasMany(ParkingViolation, { foreignKey: 'slotId' });
+SlotAllotment.belongsTo(ParkingSlot, { foreignKey: 'slotId' });
+SlotAllotment.belongsTo(Unit, { foreignKey: 'unitId' });
+SlotAllotment.belongsTo(SlotAllotment, { as: 'parent', foreignKey: 'parentAllotmentId' });
+SlotAllotment.hasMany(SlotAllotment, { as: 'rentals', foreignKey: 'parentAllotmentId' });
+SlotAllotment.belongsTo(SlotAllotment, { as: 'previous', foreignKey: 'previousAllotmentId' });
+SlotAllotment.belongsTo(Invoice, { as: 'oneTimeInvoice', foreignKey: 'oneTimeInvoiceId' });
+SlotAllotment.belongsTo(VisitorEntry, { foreignKey: 'visitorEntryId' });
+Vehicle.belongsTo(Unit, { foreignKey: 'unitId' });
+Vehicle.belongsTo(Resident, { as: 'owner', foreignKey: 'ownerResidentId' });
+Vehicle.belongsTo(User, { as: 'registeredBy', foreignKey: 'registeredByUserId' });
+Vehicle.hasMany(VehicleSticker, { foreignKey: 'vehicleId' });
+VehicleSticker.belongsTo(Vehicle, { foreignKey: 'vehicleId' });
+VehicleSticker.belongsTo(Unit, { foreignKey: 'unitId' });
+VehicleSticker.belongsTo(VehicleSticker, { as: 'replacedBy', foreignKey: 'replacedById' });
+VehicleSticker.belongsTo(Invoice, { as: 'feeInvoice', foreignKey: 'feeInvoiceId' });
+ParkingViolation.belongsTo(ParkingSlot, { foreignKey: 'slotId' });
+ParkingViolation.belongsTo(LocationNode, { foreignKey: 'locationNodeId' });
+ParkingViolation.belongsTo(Vehicle, { foreignKey: 'vehicleId' });
+ParkingViolation.belongsTo(Unit, { as: 'offenderUnit', foreignKey: 'offenderUnitId' });
+ParkingViolation.belongsTo(Unit, { as: 'reporterUnit', foreignKey: 'reporterUnitId' });
+ParkingViolation.belongsTo(User, { as: 'reporter', foreignKey: 'reportedByUserId' });
+ParkingViolation.belongsTo(SlotAllotment, { as: 'guestAllotment', foreignKey: 'guestAllotmentId' });
+ParkingWaitlist.belongsTo(Unit, { foreignKey: 'unitId' });
+ParkingWaitlist.belongsTo(ParkingSlot, { as: 'offeredSlot', foreignKey: 'offeredSlotId' });
+ParkingWaitlist.belongsTo(ParkingSlot, { as: 'drawSlot', foreignKey: 'drawSlotId' });
+ParkingWaitlist.belongsTo(SlotAllotment, { as: 'allotment', foreignKey: 'allotmentId' });
+
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
 export {
@@ -813,6 +859,12 @@ export {
   AmenityRule,
   AmenityBlackout,
   Booking,
+  ParkingSlot,
+  SlotAllotment,
+  Vehicle,
+  VehicleSticker,
+  ParkingViolation,
+  ParkingWaitlist,
 };
 
 export async function closeDb(): Promise<void> {
