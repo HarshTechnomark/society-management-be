@@ -69,6 +69,13 @@ export async function resetAll(): Promise<void> {
   await sequelize.query('SET FOREIGN_KEY_CHECKS = 0');
   // module 13: TRUNCATE (posted journals cannot be DELETEd: model hooks and triggers keep them immutable)
   await clearTables('TRUNCATE TABLE', [
+    // module 20 (TRUNCATE: staff_shifts and staff_attendance reference each other)
+    'staff_verifications',
+    'staff_attendance',
+    'staff_shifts',
+    'domestic_help_units',
+    'domestic_helps',
+    'society_staff',
     // module 19 (TRUNCATE: the tables reference each other and module 17's visitor_entries)
     'parking_violations',
     'vehicle_stickers',

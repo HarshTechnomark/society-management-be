@@ -507,6 +507,7 @@ export interface SettingView {
   editVia: string;
   rules: Record<string, unknown>;
   description: string;
+  label?: string;
   appliesFrom?: string;
 }
 
@@ -545,6 +546,7 @@ function viewOf(ctx: Ctx, key: string, stored: StoredMap, appliesFrom?: string):
     editVia: d.editVia,
     rules: d.rules,
     description: d.description,
+    ...(d.label ? { label: d.label } : {}),
   };
   if ((key === 'billing.invoicePrefix' || key === 'billing.receiptPrefix') && appliesFrom)
     out.appliesFrom = appliesFrom;

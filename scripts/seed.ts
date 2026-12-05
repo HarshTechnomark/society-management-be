@@ -32,7 +32,9 @@ import { seedGate } from '../seeders/gate';
 import { registerAmenities } from '../src/modules/amenities/amenities.public';
 import { seedAmenities } from '../seeders/amenities';
 import { registerParking } from '../src/modules/parking/parking.public';
+import { registerStaff } from '../src/modules/staff/staff.public';
 import { seedParking } from '../seeders/parking';
+import { seedStaff } from '../seeders/staff';
 import { registerApprovals } from '../src/modules/approvals/approvals.public';
 import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
@@ -75,6 +77,7 @@ async function main(): Promise<void> {
   registerGate(); // module 17: templates, export provider, purge handler, queue, module 05/08/09/13 hooks
   registerAmenities(); // module 18: templates, export provider, purge handler, queue, module 08/12/13/14 hooks
   registerParking(); // module 19: templates, export provider, purge handler, queue, module 08 unit guard, module 09 hook
+  registerStaff(); // module 20: templates, export provider, purge handler, queue `staff`, module 17 staff port, module 15 staff directory
   const cat = await seedSubscriptionCatalogue();
   out(
     `subscriptions-catalogue: plans created ${cat.plansCreated}, entitlement rows added ${cat.rowsAdded}, add-ons created ${cat.addonsCreated}`,
@@ -171,6 +174,9 @@ async function main(): Promise<void> {
     // module 19: 7.8 demo parking (slot register; parts add allotments, vehicles, stickers, violations, waitlist)
     const pk = await seedParking();
     out(`parking: created ${pk.created.join('; ') || 'none'}, skipped ${pk.skipped.join('; ') || 'none'}`);
+    // module 20: 7.10 demo staff and domestic help (parts add staff, helps, roster, leave, verifications, visits, reviews)
+    const st = await seedStaff();
+    out(`staff: created ${st.created.join('; ') || 'none'}, skipped ${st.skipped.join('; ') || 'none'}`);
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

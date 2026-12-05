@@ -678,6 +678,68 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /me/parking/violations/:id/resolve',
       'POST /gate/parking/guest-sessions/:id/check-out',
       'POST /gate/parking/violations/:id/resolve',
+      // module 20 (20.2, T20-21): another society's help id is 404 HELP_NOT_FOUND, link id 404 HELP_LINK_NOT_FOUND, review link 404
+      // REVIEW_NOT_FOUND (tests/modules/staff/staff.helps.test.ts "T20-21 ..." and staff.reviews.test.ts "... another society ...")
+      'GET /domestic-help/:id',
+      'PATCH /domestic-help/:id',
+      'DELETE /domestic-help/:id',
+      'POST /domestic-help/:id/approve',
+      'POST /domestic-help/:id/reject',
+      'POST /domestic-help/:id/suspend',
+      'POST /domestic-help/:id/reactivate',
+      'POST /domestic-help/:id/links',
+      'PATCH /domestic-help/links/:linkId',
+      'POST /domestic-help/links/:linkId/end',
+      'GET /domestic-help/:id/credential',
+      'POST /domestic-help/:id/credential/regenerate',
+      'POST /domestic-help/:id/blacklist',
+      'POST /domestic-help/:id/unblacklist',
+      'POST /domestic-help/:id/absences',
+      'POST /domestic-help/reviews/:linkId/publish',
+      'POST /domestic-help/reviews/:linkId/hide',
+      // module 20 (20.3, T20-21): another society's shift id is 404 SHIFT_NOT_FOUND (tests/modules/staff/staff.roster.test.ts), visit id
+      // 404 ATTENDANCE_NOT_FOUND (tests/modules/staff/staff.attendance.test.ts), leave id 404 LEAVE_NOT_FOUND on the admin routes and on the
+      // work app cancel of someone else's leave (tests/modules/staff/staff.leave.test.ts)
+      'PATCH /staff/shifts/:id',
+      'POST /staff/shifts/:id/cancel',
+      'PATCH /staff/attendance/visits/:id',
+      'POST /staff/attendance/visits/:id/void',
+      'POST /staff/leave/:id/approve',
+      'POST /staff/leave/:id/reject',
+      'POST /staff/leave/:id/cancel',
+      'POST /work/staff/leave/:id/cancel',
+      // module 20 (20.1, T20-21): another society's staff id is 404 STAFF_NOT_FOUND on every /staff/:id route
+      // (tests/modules/staff/staff.people.test.ts, "T20-28 ... T20-21 ..."), another society's verification id is 404 VERIFICATION_NOT_FOUND
+      // and a link of another flat is 404 HELP_LINK_NOT_FOUND (tests/modules/staff/staff.verifications.test.ts, "T20-41 ..." and "resident police upload ...")
+      'GET /staff/:id',
+      'PATCH /staff/:id',
+      'DELETE /staff/:id',
+      'POST /staff/:id/suspend',
+      'POST /staff/:id/reactivate',
+      'POST /staff/:id/exit',
+      'POST /staff/:id/login-invite',
+      'POST /staff/:id/login-end',
+      'GET /staff/:id/credential',
+      'POST /staff/:id/credential/regenerate',
+      'POST /staff/:id/blacklist',
+      'POST /staff/:id/unblacklist',
+      'PATCH /staff/verifications/:id',
+      'POST /staff/verifications/:id/verify',
+      'POST /staff/verifications/:id/reject',
+      'GET /staff/verifications/:id/document-url',
+      'POST /me/domestic-help/links/:linkId/verifications',
+      // module 20 (20.4, T20-22): another flat's or another society's link is 404 HELP_LINK_NOT_FOUND on every /me link route, and another
+      // resident's absence is 404 ABSENCE_NOT_FOUND (tests/modules/staff/staff.me.test.ts, "T20-22 ..." and "absences: ..."); gate and
+      // self check-in routes take no id in the path (T20-23 in tests/modules/staff/staff.gate.test.ts)
+      'GET /me/domestic-help/links/:linkId',
+      'PATCH /me/domestic-help/links/:linkId',
+      'POST /me/domestic-help/links/:linkId/end',
+      'GET /me/domestic-help/links/:linkId/visits',
+      'GET /me/domestic-help/links/:linkId/credential',
+      'POST /me/domestic-help/links/:linkId/absences',
+      'DELETE /me/domestic-help/absences/:absenceId',
+      'PUT /me/domestic-help/links/:linkId/review',
+      'DELETE /me/domestic-help/links/:linkId/review',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

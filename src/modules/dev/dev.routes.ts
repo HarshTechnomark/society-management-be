@@ -8,6 +8,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { ok } from '../../utils/response';
 import { devActivateMandate, devPayOrder, devProcessRefund, devSimulateOrder } from './dev.payments';
 import { devGenerateSettlement } from './dev.accounts';
+import { STAFF_DOCUMENT_MAX_BYTES, STAFF_DOCUMENT_TYPES } from '../staff/staff.constants';
 import { sampleStatementCsv } from '../accounts/accounts.statements.sample';
 
 /** Non-production only: the last messages the fake adapters recorded (module 01 section 8.9). */
@@ -66,9 +67,15 @@ devRoutes.get('/files/:id', (req, res, next) => {
   res.send(f.content);
 });
 
+/** Module 01 purpose rules the dev upload already enforces (`400 FILE_TYPE_NOT_ALLOWED` / `400 FILE_TOO_LARGE`, module 01 section 8). */
+const DEV_PURPOSE_RULES: Record<string, { types: readonly string[]; maxBytes: number }> = {
+  STAFF_DOCUMENT: { types: STAFF_DOCUMENT_TYPES, maxBytes: STAFF_DOCUMENT_MAX_BYTES }, // module 20 section 7.8
+};
+
 /**
  * Development upload until module 01's files service exists: the raw request body becomes a CLEAN file in the memory
- * store (`?societyId=&ownerUserId=&name=&purpose=IMPORT_FILE`, at most 20 MB) and the answer is `{ fileId }`.
+ * store (`?societyId=&ownerUserId=&name=&purpose=IMPORT_FILE`, at most 20 MB) and the answer is `{ fileId }`. Purposes in
+ * `DEV_PURPOSE_RULES` are checked for type and size like module 01 will.
  * The dev routes carry no session, so the society and the uploader are named in the query. Never mounted in production.
  */
 devRoutes.post(
@@ -81,12 +88,26 @@ devRoutes.post(
     const name = (q.name ?? '').trim();
     if (!Number.isInteger(societyId) || !Number.isInteger(ownerUserId) || !name || !Buffer.isBuffer(req.body))
       throw new AppError(400, 'VALIDATION_FAILED', 'societyId, ownerUserId and name are required');
+    const purpose = (q.purpose ?? 'IMPORT_FILE').toUpperCase();
+    const contentType = req.get('content-type') ?? 'application/octet-stream';
+    const rule = DEV_PURPOSE_RULES[purpose];
+    if (rule && !rule.types.includes(contentType.split(';')[0]!.trim().toLowerCase()))
+      throw new AppError(400, 'FILE_TYPE_NOT_ALLOWED', 'This file type is not allowed here', [
+        {
+          field: 'file',
+          message: `Allowed: ${rule.types.map(t => t.split('/')[1]!.toUpperCase()).join(', ')}`,
+        },
+      ]);
+    if (rule && req.body.length > rule.maxBytes)
+      throw new AppError(400, 'FILE_TOO_LARGE', 'This file is too large', [
+        { field: 'file', message: `At most ${Math.round(rule.maxBytes / 1048576)} MB` },
+      ]);
     const fileId = putPlaceholderFile({
       societyId,
       ownerUserId,
       name: name.slice(0, 200),
-      purpose: (q.purpose ?? 'IMPORT_FILE').toUpperCase(),
-      contentType: req.get('content-type') ?? 'application/octet-stream',
+      purpose,
+      contentType,
       content: req.body,
     });
     ok(res, { fileId }, 'File stored (development only)', 201);

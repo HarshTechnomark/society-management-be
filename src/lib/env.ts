@@ -44,6 +44,12 @@ const schema = z.object({
     .string()
     .refine(v => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes in base64')
     .optional(),
+  // module 20 (staff): HMAC of passcode lookups, QR cards and check-in codes, AES-256-GCM of passcodes (32 bytes, base64); required in
+  // production. Development and tests fall back to a fixed built-in key when it is unset (see staff.credentials.ts).
+  STAFF_CREDENTIAL_KEY: z
+    .string()
+    .refine(v => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes in base64')
+    .optional(),
   STATUS_PAGE_ORIGIN: z.string().url().optional(),
   AUDIT_ARCHIVE_PREFIX: z.string().min(1).default('platform/audit-archive'),
   COOKIE_SECURE: z
@@ -113,6 +119,8 @@ export function parseEnv(raw: NodeJS.ProcessEnv): Env {
     );
   if (r.data.NODE_ENV === 'production' && !r.data.BANK_ACCOUNT_ENCRYPTION_KEY)
     throw new Error('Invalid environment:\n  BANK_ACCOUNT_ENCRYPTION_KEY: required in production');
+  if (r.data.NODE_ENV === 'production' && !r.data.STAFF_CREDENTIAL_KEY)
+    throw new Error('Invalid environment:\n  STAFF_CREDENTIAL_KEY: required in production');
   if (r.data.PROVIDERS_MODE === 'real') {
     const unset = [
       'PLATFORM_GATEWAY_ACCOUNT_ID',

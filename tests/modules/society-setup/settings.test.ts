@@ -190,6 +190,32 @@ describe('PATCH /society/settings (8.5, BR-08-8, BR-08-9)', () => {
     expect(await SocietySetting.count({ where: { societyId: society.id! } })).toBe(0);
   });
 
+  it('module 20 keys carry a label and a plain description; range errors are plain text', async () => {
+    const { c } = await setupSociety();
+    const { item } = await read(c, { namespace: 'staff' });
+    expect(item('staff.absenceGraceMinutes')).toMatchObject({
+      label: 'Help no-show alert after (minutes)',
+      description: expect.stringContaining('has not arrived'),
+      rules: { min: 10, max: 240 },
+    });
+    expect(item('staff.verificationReminderDays')).toMatchObject({
+      type: 'JSON',
+      label: 'Verification reminder days',
+      rules: { minItems: 1, maxItems: 3, min: 0, max: 90, unique: true, order: 'descending' },
+    });
+    expect(item('billing.dueDays' as never)).toBeUndefined();
+    const r = await patch(c, [
+      { key: 'staff.absenceGraceMinutes', value: 5, version: 0 },
+      { key: 'staff.verificationReminderDays', value: [7, 30, 120], version: 0 },
+    ]);
+    expect([r.status, r.body.code]).toEqual([400, 'SETTING_VALUE_INVALID']);
+    const msgs = r.body.errors.map((e: { field: string; message: string }) => `${e.field}: ${e.message}`);
+    expect(msgs).toContain('staff.absenceGraceMinutes: Must be at least 10');
+    expect(msgs).toContain('staff.verificationReminderDays: Each value must be at most 90');
+    const { item: billing } = await read(c, { namespace: 'billing' });
+    expect(billing('billing.dueDays')).not.toHaveProperty('label');
+  });
+
   it('refuses unknown keys, malformed requests and keys edited elsewhere', async () => {
     const { c } = await setupSociety();
     const unknown = await patch(c, [{ key: 'billing.nothing', value: 1, version: 0 }]);

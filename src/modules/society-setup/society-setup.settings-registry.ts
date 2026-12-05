@@ -58,6 +58,8 @@ export interface SettingDef<T = unknown> {
   type: SettingType;
   default: T;
   description: string;
+  /** Short screen label (optional; the screen falls back to its own label for the key). */
+  label?: string;
   schema: z.ZodType<T>;
   /** Shown to the screen: `{ min, max }`, `{ oneOf }`, `{ pattern }`, `{ maxItems }` ... */
   rules: Record<string, unknown>;
@@ -72,6 +74,7 @@ export interface SettingDef<T = unknown> {
 
 interface Opts {
   readBy: string;
+  label?: string;
   stepUp?: boolean;
   reason?: boolean;
   editVia?: EditVia;
@@ -104,6 +107,7 @@ function make<T>(
     requiresReason: o.reason ?? false,
     editVia: o.editVia ?? 'SETTINGS',
     readBy: o.readBy,
+    ...(o.label ? { label: o.label } : {}),
   };
 }
 
@@ -113,9 +117,16 @@ const DEC_RE = /^\d{1,2}\.\d{4}$/;
 const timeStr = z.string().regex(TIME_RE, 'Use HH:mm (24-hour)');
 const uniqueInts = (min: number, max: number, minItems: number, maxItems: number) =>
   z
-    .array(z.number().int().min(min).max(max))
-    .min(minItems)
-    .max(maxItems)
+    .array(
+      z
+        .number('Enter whole numbers')
+        .int('Enter whole numbers')
+        .min(min, `Each value must be at least ${min}`)
+        .max(max, `Each value must be at most ${max}`),
+      'Enter a list of numbers',
+    )
+    .min(minItems, `Enter at least ${minItems} value${minItems === 1 ? '' : 's'}`)
+    .max(maxItems, `Enter at most ${maxItems} values`)
     .refine(a => new Set(a).size === a.length, 'Values must be unique');
 const descending = (a: number[]) => a.every((v, i) => i === 0 || a[i - 1]! > v);
 const hours = z
@@ -133,7 +144,19 @@ const cfg = {
     o: Opts,
   ): [string, SettingDef<number>] => [
     key,
-    make(key, 'INT', def, z.number().int().min(min).max(max), { min, max }, description, o),
+    make(
+      key,
+      'INT',
+      def,
+      z
+        .number('Enter a whole number')
+        .int('Enter a whole number')
+        .min(min, `Must be at least ${min}`)
+        .max(max, `Must be at most ${max}`),
+      { min, max },
+      description,
+      o,
+    ),
   ],
   oneOf: (
     key: string,
@@ -655,65 +678,101 @@ const entries = [
   cfg.int('helpdesk.residentDailyTicketLimit', 20, 5, 100, 'Tickets one resident may raise per day', {
     readBy: '15',
   }),
-  // ---- staff
-  cfg.bool('staff.helpRequiresApproval', true, 'A domestic help needs approval before working', {
-    readBy: '20',
-  }),
-  cfg.int('staff.helpMaxUnits', 15, 1, 50, 'Units one domestic help may work in', { readBy: '20' }),
-  cfg.int('staff.unitMaxHelps', 10, 1, 30, 'Domestic helps one unit may have', { readBy: '20, 25' }),
-  cfg.bool('staff.entryRequiresVerification', false, 'Entry needs a verified help', { readBy: '20, 27' }),
+  // ---- staff (descriptions from module 20 sections 5 and 7.7)
+  cfg.bool(
+    'staff.helpRequiresApproval',
+    true,
+    'A domestic help added by a resident waits for an admin to approve her before she can enter. Helps added by an admin are active at once.',
+    { readBy: '20', label: 'Approve helps added by residents' },
+  ),
+  cfg.int(
+    'staff.helpMaxUnits',
+    15,
+    1,
+    50,
+    'The most flats one domestic help can be linked to at the same time (1 to 50).',
+    { readBy: '20', label: 'Flats per domestic help' },
+  ),
+  cfg.int(
+    'staff.unitMaxHelps',
+    10,
+    1,
+    30,
+    'The most domestic helps one flat can have linked at the same time (1 to 30).',
+    { readBy: '20, 25', label: 'Domestic helps per flat' },
+  ),
+  cfg.bool(
+    'staff.entryRequiresVerification',
+    false,
+    'Staff and helps without a valid police verification are stopped at the gate unless the guard gives a reason to let them in.',
+    { readBy: '20, 27', label: 'Entry needs police verification' },
+  ),
   cfg.int(
     'staff.absenceGraceMinutes',
     45,
     10,
     240,
-    'Minutes after the shift start before an absence is marked',
-    {
-      readBy: '20',
-    },
+    "Minutes after a help's first work slot starts before residents of that flat are told she has not arrived (10 to 240). A flat can set its own value for its help.",
+    { readBy: '20', label: 'Help no-show alert after (minutes)' },
   ),
   cfg.int(
     'staff.lateGraceMinutes',
     10,
     0,
     120,
-    'Minutes after the shift start before a staff member is late',
-    {
-      readBy: '20, 24',
-    },
+    'Minutes after a shift starts before a staff member who checks in is marked late (0 to 120).',
+    { readBy: '20, 24', label: 'Late after (minutes)' },
   ),
-  cfg.int('staff.autoCloseHours', 16, 4, 24, 'Hours after which an open attendance closes by itself', {
-    readBy: '20',
-  }),
-  cfg.bool('staff.selfCheckInEnabled', true, 'Staff may check themselves in', { readBy: '20, 27, 28' }),
-  cfg.bool('staff.staffAbsenceAlerts', true, 'Alert on staff absence', { readBy: '20' }),
+  cfg.int(
+    'staff.autoCloseHours',
+    16,
+    4,
+    24,
+    'Hours after which an entry with no exit is closed by itself and flagged as a missing exit (4 to 24).',
+    { readBy: '20', label: 'Close open entries after (hours)' },
+  ),
+  cfg.bool(
+    'staff.selfCheckInEnabled',
+    true,
+    'Staff with a work app login can check in and out themselves by scanning the code on the guard console.',
+    { readBy: '20, 27, 28', label: 'Staff self check-in' },
+  ),
+  cfg.bool(
+    'staff.staffAbsenceAlerts',
+    true,
+    'Admins who manage attendance are told when staff have not checked in for a published shift by the late time.',
+    { readBy: '20', label: 'Staff absence alerts' },
+  ),
   cfg.json(
     'staff.verificationReminderDays',
     [30, 7, 0],
-    uniqueInts(0, 90, 1, 3).refine(descending, 'Values must be in descending order'),
+    uniqueInts(0, 90, 1, 3).refine(descending, 'List the days from largest to smallest'),
     { minItems: 1, maxItems: 3, min: 0, max: 90, unique: true, order: 'descending' },
-    'Days before a verification expires on which reminders go out',
-    { readBy: '20' },
+    'Days before a police verification expires on which a reminder goes out: 1 to 3 different numbers from 0 to 90, largest first (0 = the expiry day).',
+    { readBy: '20', label: 'Verification reminder days' },
   ),
   cfg.int(
     'staff.policeVerificationValidityMonths',
     24,
     6,
     60,
-    'Months a police verification stays valid (local practice varies; confirm with the police station)',
-    { readBy: '20' },
+    'Months a police verification stays valid after the verified date (6 to 60). Local practice varies; confirm with the police station.',
+    { readBy: '20', label: 'Police verification valid for (months)' },
   ),
-  cfg.int('staff.reviewMinDays', 30, 0, 180, 'Days a resident must have used a help before a review', {
-    readBy: '20, 25',
-  }),
+  cfg.int(
+    'staff.reviewMinDays',
+    30,
+    0,
+    180,
+    'Days a flat must have had a help before its residents can rate and review her (0 to 180).',
+    { readBy: '20, 25', label: 'Review after (days)' },
+  ),
   cfg.en(
     'staff.reviewModeration',
     'TEXT_ONLY',
     ['NONE', 'TEXT_ONLY', 'ALL'] as const,
-    'Which reviews are moderated',
-    {
-      readBy: '20',
-    },
+    'Which help reviews wait for an admin before others see them: none, only reviews with text (star-only ratings show at once), or all.',
+    { readBy: '20', label: 'Review moderation' },
   ),
   cfg.json(
     'staff.shiftTemplates',
@@ -724,8 +783,8 @@ const entries = [
       .max(10)
       .refine(a => new Set(a.map(s => s.name.toLowerCase())).size === a.length, 'Shift names must be unique'),
     { minItems: 1, maxItems: 10 },
-    'Shift templates',
-    { readBy: '20, 28' },
+    'Named shifts offered when building the roster: 1 to 10, each with a unique name and a start and end time (a night shift may end the next day).',
+    { readBy: '20, 28', label: 'Shift templates' },
   ),
   // ---- visitors
   cfg.en(

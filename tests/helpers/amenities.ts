@@ -1,5 +1,7 @@
 import { QueryTypes } from 'sequelize';
-import { Society, sequelize } from '../../src/models';
+import { NotificationTemplate, Society, sequelize } from '../../src/models';
+import { dropTemplateCache } from '../../src/modules/communication/communication.templates';
+import { NOTIFY } from '../../src/modules/amenities/amenities.constants';
 import { setNow } from '../../src/lib/clock';
 import { registerResidents } from '../../src/modules/residents/residents.public';
 import { setResidentPorts } from '../../src/modules/residents/residents.ports';
@@ -21,6 +23,10 @@ export async function resetAmenities(): Promise<void> {
   registerResidents();
   registerAmenities();
   placeholderFiles.clear();
+  // resetAll() keeps notification_templates, so a pool DB can hold stale amenities rows (seen: an en-IN-only row with an empty
+  // variablesSchema); drop them so the lazy path re-creates each row from the current definitions (same fix as resetGate / resetParking)
+  await NotificationTemplate.destroy({ where: { templateKey: Object.values(NOTIFY) } });
+  dropTemplateCache();
   setNow('2026-11-10T04:30:00Z');
 }
 

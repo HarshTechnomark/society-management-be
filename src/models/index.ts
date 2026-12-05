@@ -140,6 +140,12 @@ import { Vehicle } from './vehicle.model';
 import { VehicleSticker } from './vehicle-sticker.model';
 import { ParkingViolation } from './parking-violation.model';
 import { ParkingWaitlist } from './parking-waitlist.model';
+import { SocietyStaff } from './society-staff.model';
+import { StaffShift } from './staff-shift.model';
+import { DomesticHelp } from './domestic-help.model';
+import { DomesticHelpUnit } from './domestic-help-unit.model';
+import { StaffAttendance } from './staff-attendance.model';
+import { StaffVerification } from './staff-verification.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -296,6 +302,12 @@ const models = {
   VehicleSticker,
   ParkingViolation,
   ParkingWaitlist,
+  SocietyStaff,
+  StaffShift,
+  DomesticHelp,
+  DomesticHelpUnit,
+  StaffAttendance,
+  StaffVerification,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -721,6 +733,26 @@ ParkingWaitlist.belongsTo(Unit, { foreignKey: 'unitId' });
 ParkingWaitlist.belongsTo(ParkingSlot, { as: 'offeredSlot', foreignKey: 'offeredSlotId' });
 ParkingWaitlist.belongsTo(ParkingSlot, { as: 'drawSlot', foreignKey: 'drawSlotId' });
 ParkingWaitlist.belongsTo(SlotAllotment, { as: 'allotment', foreignKey: 'allotmentId' });
+// module 20 (section 7; files live outside MySQL, so no photo / document associations)
+SocietyStaff.belongsTo(Society, { foreignKey: 'societyId' });
+SocietyStaff.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+SocietyStaff.hasMany(StaffShift, { foreignKey: 'staffId' });
+SocietyStaff.hasMany(StaffAttendance, { foreignKey: 'staffId' });
+SocietyStaff.hasMany(StaffVerification, { foreignKey: 'staffId' });
+StaffShift.belongsTo(SocietyStaff, { as: 'staff', foreignKey: 'staffId' });
+StaffShift.belongsTo(StaffAttendance, { as: 'leave', foreignKey: 'leaveId' });
+StaffShift.hasMany(StaffAttendance, { as: 'visits', foreignKey: 'staffShiftId' });
+DomesticHelp.belongsTo(Society, { foreignKey: 'societyId' });
+DomesticHelp.hasMany(DomesticHelpUnit, { as: 'links', foreignKey: 'domesticHelpId' });
+DomesticHelp.hasMany(StaffAttendance, { foreignKey: 'domesticHelpId' });
+DomesticHelp.hasMany(StaffVerification, { foreignKey: 'domesticHelpId' });
+DomesticHelpUnit.belongsTo(DomesticHelp, { as: 'help', foreignKey: 'domesticHelpId' });
+DomesticHelpUnit.belongsTo(Unit, { foreignKey: 'unitId' });
+StaffAttendance.belongsTo(SocietyStaff, { as: 'staff', foreignKey: 'staffId' });
+StaffAttendance.belongsTo(DomesticHelp, { as: 'help', foreignKey: 'domesticHelpId' });
+StaffAttendance.belongsTo(StaffShift, { as: 'shift', foreignKey: 'staffShiftId' });
+StaffVerification.belongsTo(SocietyStaff, { as: 'staff', foreignKey: 'staffId' });
+StaffVerification.belongsTo(DomesticHelp, { as: 'help', foreignKey: 'domesticHelpId' });
 
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
@@ -865,6 +897,12 @@ export {
   VehicleSticker,
   ParkingViolation,
   ParkingWaitlist,
+  SocietyStaff,
+  StaffShift,
+  DomesticHelp,
+  DomesticHelpUnit,
+  StaffAttendance,
+  StaffVerification,
 };
 
 export async function closeDb(): Promise<void> {

@@ -13,8 +13,8 @@ import { pagination, type Paging } from './gate.admin.shared';
 
 /**
  * Admin blacklist (8.11.5, BR-17-52). Only `mobileHash` and `mobileLast4` are stored; audit rows carry the last 4 digits, never the hash. Mobile entries
- * of visitors call module 20 `staffHooks.onBlacklistChanged` (created: active, removed or retired after expiry: inactive); entries made by
- * `blacklist.add` (STAFF / HELP subjects) do not.
+ * of visitors call module 20 `staffHooks.onBlacklistChanged` (created: active, removed or retired after expiry: inactive). Entries made by
+ * `blacklist.add` (STAFF / HELP subjects) call it only when removed here (BR-20-54: the person carrying the entry becomes SUSPENDED).
  */
 
 const like = (s: string) => `%${s.replace(/[\\%_]/g, m => `\\${m}`)}%`;
@@ -52,7 +52,7 @@ const staffHook = (
   b: BlacklistEntry,
   input: { mobile: string | null; active: boolean },
 ): Promise<void> =>
-  b.mobileHash && b.subjectType === 'VISITOR'
+  (b.mobileHash && b.subjectType === 'VISITOR') || (!input.active && b.subjectType !== 'VISITOR')
     ? softHook('staffHooks.onBlacklistChanged', () =>
         gatePorts().staff.onBlacklistChanged(t, b.societyId, { ...input, entryId: b.id }),
       )
