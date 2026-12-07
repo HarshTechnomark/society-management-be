@@ -146,6 +146,16 @@ import { DomesticHelp } from './domestic-help.model';
 import { DomesticHelpUnit } from './domestic-help-unit.model';
 import { StaffAttendance } from './staff-attendance.model';
 import { StaffVerification } from './staff-verification.model';
+import { Vendor } from './vendor.model';
+import { VendorContract } from './vendor-contract.model';
+import { Asset } from './asset.model';
+import { PurchaseOrder } from './purchase-order.model';
+import { PurchaseOrderLine } from './purchase-order-line.model';
+import { VendorBill } from './vendor-bill.model';
+import { MaintenanceSchedule } from './maintenance-schedule.model';
+import { WorkOrder } from './work-order.model';
+import { UtilityMeter } from './utility-meter.model';
+import { UtilityReading } from './utility-reading.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -308,6 +318,16 @@ const models = {
   DomesticHelpUnit,
   StaffAttendance,
   StaffVerification,
+  Vendor,
+  VendorContract,
+  Asset,
+  PurchaseOrder,
+  PurchaseOrderLine,
+  VendorBill,
+  MaintenanceSchedule,
+  WorkOrder,
+  UtilityMeter,
+  UtilityReading,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -753,6 +773,48 @@ StaffAttendance.belongsTo(DomesticHelp, { as: 'help', foreignKey: 'domesticHelpI
 StaffAttendance.belongsTo(StaffShift, { as: 'shift', foreignKey: 'staffShiftId' });
 StaffVerification.belongsTo(SocietyStaff, { as: 'staff', foreignKey: 'staffId' });
 StaffVerification.belongsTo(DomesticHelp, { as: 'help', foreignKey: 'domesticHelpId' });
+// module 21 (section 7; files live outside MySQL, so no file associations)
+Vendor.belongsTo(Society, { foreignKey: 'societyId' });
+Vendor.belongsTo(User, { as: 'portalUser', foreignKey: 'portalUserId' });
+Vendor.hasMany(VendorContract, { as: 'contracts', foreignKey: 'vendorId' });
+Vendor.hasMany(PurchaseOrder, { as: 'purchaseOrders', foreignKey: 'vendorId' });
+Vendor.hasMany(VendorBill, { as: 'bills', foreignKey: 'vendorId' });
+Vendor.hasMany(SocietyStaff, { as: 'staff', foreignKey: 'vendorId' });
+VendorContract.belongsTo(Vendor, { as: 'vendor', foreignKey: 'vendorId' });
+VendorContract.belongsTo(VendorContract, { as: 'previous', foreignKey: 'previousContractId' });
+Asset.belongsTo(Asset, { as: 'parent', foreignKey: 'parentAssetId' });
+Asset.hasMany(Asset, { as: 'children', foreignKey: 'parentAssetId' });
+Asset.belongsTo(LocationNode, { as: 'location', foreignKey: 'locationNodeId' });
+Asset.belongsTo(Vendor, { as: 'supplier', foreignKey: 'supplierVendorId' });
+Asset.belongsTo(VendorContract, { as: 'amcContract', foreignKey: 'amcContractId' });
+Asset.belongsTo(PurchaseOrder, { as: 'purchaseOrder', foreignKey: 'purchaseOrderId' });
+PurchaseOrder.belongsTo(Vendor, { as: 'vendor', foreignKey: 'vendorId' });
+PurchaseOrder.belongsTo(VendorContract, { as: 'contract', foreignKey: 'vendorContractId' });
+PurchaseOrder.hasMany(PurchaseOrderLine, { as: 'lines', foreignKey: 'purchaseOrderId' });
+PurchaseOrder.hasMany(VendorBill, { as: 'bills', foreignKey: 'purchaseOrderId' });
+PurchaseOrderLine.belongsTo(PurchaseOrder, { as: 'purchaseOrder', foreignKey: 'purchaseOrderId' });
+PurchaseOrderLine.belongsTo(Asset, { as: 'asset', foreignKey: 'assetId' });
+VendorBill.belongsTo(Vendor, { as: 'vendor', foreignKey: 'vendorId' });
+VendorBill.belongsTo(PurchaseOrder, { as: 'purchaseOrder', foreignKey: 'purchaseOrderId' });
+VendorBill.belongsTo(VendorContract, { as: 'contract', foreignKey: 'vendorContractId' });
+MaintenanceSchedule.belongsTo(Asset, { as: 'asset', foreignKey: 'assetId' });
+MaintenanceSchedule.belongsTo(UtilityMeter, { as: 'meter', foreignKey: 'meterId' });
+MaintenanceSchedule.belongsTo(SocietyStaff, { as: 'assigneeStaff', foreignKey: 'assigneeStaffId' });
+MaintenanceSchedule.belongsTo(Vendor, { as: 'assigneeVendor', foreignKey: 'assigneeVendorId' });
+MaintenanceSchedule.hasMany(WorkOrder, { as: 'workOrders', foreignKey: 'scheduleId' });
+WorkOrder.belongsTo(MaintenanceSchedule, { as: 'schedule', foreignKey: 'scheduleId' });
+WorkOrder.belongsTo(Ticket, { as: 'ticket', foreignKey: 'ticketId' });
+WorkOrder.belongsTo(Asset, { as: 'asset', foreignKey: 'assetId' });
+WorkOrder.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+WorkOrder.belongsTo(SocietyStaff, { as: 'assigneeStaff', foreignKey: 'assigneeStaffId' });
+WorkOrder.belongsTo(Vendor, { as: 'assigneeVendor', foreignKey: 'assigneeVendorId' });
+UtilityMeter.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+UtilityMeter.belongsTo(Asset, { as: 'asset', foreignKey: 'assetId' });
+UtilityMeter.belongsTo(UtilityMeter, { as: 'replacedBy', foreignKey: 'replacedByMeterId' });
+UtilityMeter.hasMany(UtilityReading, { as: 'readings', foreignKey: 'meterId' });
+UtilityReading.belongsTo(UtilityMeter, { as: 'meter', foreignKey: 'meterId' });
+UtilityReading.belongsTo(UtilityReading, { as: 'previous', foreignKey: 'previousReadingId' });
+UtilityReading.belongsTo(WorkOrder, { as: 'workOrder', foreignKey: 'workOrderId' });
 
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
@@ -903,6 +965,16 @@ export {
   DomesticHelpUnit,
   StaffAttendance,
   StaffVerification,
+  Vendor,
+  VendorContract,
+  Asset,
+  PurchaseOrder,
+  PurchaseOrderLine,
+  VendorBill,
+  MaintenanceSchedule,
+  WorkOrder,
+  UtilityMeter,
+  UtilityReading,
 };
 
 export async function closeDb(): Promise<void> {

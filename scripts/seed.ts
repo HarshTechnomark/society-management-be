@@ -33,8 +33,10 @@ import { registerAmenities } from '../src/modules/amenities/amenities.public';
 import { seedAmenities } from '../seeders/amenities';
 import { registerParking } from '../src/modules/parking/parking.public';
 import { registerStaff } from '../src/modules/staff/staff.public';
+import { registerVendors } from '../src/modules/vendors/vendors.public';
 import { seedParking } from '../seeders/parking';
 import { seedStaff } from '../seeders/staff';
+import { seedVendors } from '../seeders/vendors';
 import { registerApprovals } from '../src/modules/approvals/approvals.public';
 import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
@@ -78,6 +80,7 @@ async function main(): Promise<void> {
   registerAmenities(); // module 18: templates, export provider, purge handler, queue, module 08/12/13/14 hooks
   registerParking(); // module 19: templates, export provider, purge handler, queue, module 08 unit guard, module 09 hook
   registerStaff(); // module 20: templates, export provider, purge handler, queue `staff`, module 17 staff port, module 15 staff directory
+  registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
   const cat = await seedSubscriptionCatalogue();
   out(
     `subscriptions-catalogue: plans created ${cat.plansCreated}, entitlement rows added ${cat.rowsAdded}, add-ons created ${cat.addonsCreated}`,
@@ -177,6 +180,9 @@ async function main(): Promise<void> {
     // module 20: 7.10 demo staff and domestic help (parts add staff, helps, roster, leave, verifications, visits, reviews)
     const st = await seedStaff();
     out(`staff: created ${st.created.join('; ') || 'none'}, skipped ${st.skipped.join('; ') || 'none'}`);
+    // module 21: 7.11 demo vendors, contracts, assets, meters, schedules, work orders, PO and bill (Sky Heights only; parts add seeders)
+    const vd = await seedVendors();
+    out(`vendors: created ${vd.created.join('; ') || 'none'}, skipped ${vd.skipped.join('; ') || 'none'}`);
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

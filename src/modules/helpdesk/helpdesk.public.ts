@@ -95,7 +95,16 @@ export const helpdeskHooks = {
       );
       return;
     }
-    if (ticket.status === 'ASSIGNED') await transitionTicket(c, ticket.id, actor, { action: 'START' }, t);
+    // 6.2 lets only the admin or the assignee START; the completed work order acts for this assignment's assignee (the system actor alone
+    // cannot START, which rolled back module 21's verify)
+    if (ticket.status === 'ASSIGNED')
+      await transitionTicket(
+        c,
+        ticket.id,
+        { ...actor, types: new Set([...actor.types, 'ASSIGNEE' as const]) },
+        { action: 'START' },
+        t,
+      );
     await transitionTicket(
       c,
       ticket.id,

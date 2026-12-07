@@ -1,0 +1,61 @@
+'use strict';
+/** Module 21 section 7.2: `vendor_contracts` (AMCs and service contracts). Versioned, not paranoid (DRAFT rows are hard-deleted). Prefix `vc`. */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE vendor_contracts (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        vendorId BIGINT UNSIGNED NOT NULL,
+        contractRef VARCHAR(40) NULL,
+        title VARCHAR(150) NOT NULL,
+        contractType VARCHAR(12) NOT NULL,
+        scope VARCHAR(2000) NULL,
+        startDate DATE NOT NULL,
+        endDate DATE NOT NULL,
+        valuePaise BIGINT NOT NULL DEFAULT 0,
+        gstIncluded TINYINT(1) NOT NULL DEFAULT 0,
+        billingCycle VARCHAR(12) NOT NULL DEFAULT 'ANNUAL',
+        installmentPaise BIGINT NULL,
+        slaResponseHours SMALLINT UNSIGNED NULL,
+        slaResolutionHours SMALLINT UNSIGNED NULL,
+        visitsPerYear SMALLINT UNSIGNED NULL,
+        penaltyTerms VARCHAR(1000) NULL,
+        reminderDays VARCHAR(12) NOT NULL,
+        lastReminderDays SMALLINT UNSIGNED NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'DRAFT',
+        previousContractId BIGINT UNSIGNED NULL,
+        activatedAt DATETIME(3) NULL,
+        activatedBy BIGINT UNSIGNED NULL,
+        terminatedOn DATE NULL,
+        terminationReason VARCHAR(500) NULL,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_vc_previous (previousContractId),
+        KEY ix_vc_status_end (societyId, status, endDate),
+        KEY ix_vc_vendor (societyId, vendorId, status),
+        CONSTRAINT fk_vc_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_vc_vendor FOREIGN KEY (vendorId) REFERENCES vendors (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_vc_previous FOREIGN KEY (previousContractId) REFERENCES vendor_contracts (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_vc_activated_by FOREIGN KEY (activatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_vc_created_by FOREIGN KEY (createdBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_vc_updated_by FOREIGN KEY (updatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT ck_vc_type CHECK (contractType IN ('AMC','CAMC','SERVICE','MANPOWER','RATE','OTHER')),
+        CONSTRAINT ck_vc_cycle CHECK (billingCycle IN ('MONTHLY','QUARTERLY','HALF_YEARLY','ANNUAL','ONE_TIME','ON_CALL')),
+        CONSTRAINT ck_vc_status CHECK (status IN ('DRAFT','ACTIVE','EXPIRED','TERMINATED','RENEWED')),
+        CONSTRAINT ck_vc_dates CHECK (endDate >= startDate),
+        CONSTRAINT ck_vc_value CHECK (valuePaise >= 0 AND (installmentPaise IS NULL OR installmentPaise <= valuePaise)),
+        CONSTRAINT ck_vc_sla CHECK ((slaResponseHours IS NULL OR slaResponseHours BETWEEN 1 AND 720) AND (slaResolutionHours IS NULL OR slaResolutionHours BETWEEN 1 AND 2160)),
+        CONSTRAINT ck_vc_visits CHECK (visitsPerYear IS NULL OR visitsPerYear <= 365),
+        CONSTRAINT ck_vc_reminders CHECK (REGEXP_LIKE(reminderDays, '^[0-9]{1,3}(,[0-9]{1,3}){0,2}$')),
+        CONSTRAINT ck_vc_terminated CHECK ((status = 'TERMINATED') = (terminatedOn IS NOT NULL))
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  },
+  async down(qi) {
+    await qi.sequelize.query('DROP TABLE IF EXISTS vendor_contracts');
+  },
+};

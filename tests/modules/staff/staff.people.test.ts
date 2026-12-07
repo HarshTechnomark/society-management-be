@@ -36,6 +36,7 @@ import {
   staffWorld,
   type StaffWorld,
 } from '../../helpers/staff';
+import { makeVendor } from '../../helpers/vendors';
 
 afterAll(closeDb);
 
@@ -161,25 +162,37 @@ describe('20.1 society staff register (8.2 – 8.4)', () => {
       headers: idem(),
     });
     expect([unknown.status, unknown.body.code]).toEqual([404, 'VENDOR_NOT_FOUND']);
+    // society_staff.vendorId references vendors since module 21: real rows, the port answers the status
+    const blockedVendor = await makeVendor(w.sid, { legalName: 'SecureForce Blocked' });
+    const agency = await makeVendor(w.sid, { legalName: 'SecureForce' });
     setStaffPorts({
       vendors: {
-        get: async (_s, id) => ({ id, name: 'SecureForce', status: id === 5 ? 'BLOCKED' : 'ACTIVE' }),
+        get: async (_s, id) => ({
+          id,
+          name: 'SecureForce',
+          status: id === blockedVendor.id ? 'BLOCKED' : 'ACTIVE',
+        }),
       },
     });
-    const blocked = await w.c('post', '/staff', body({ employerType: 'AGENCY', vendorId: 5 }), {
-      headers: idem(),
-    });
+    const blocked = await w.c(
+      'post',
+      '/staff',
+      body({ employerType: 'AGENCY', vendorId: blockedVendor.id }),
+      {
+        headers: idem(),
+      },
+    );
     expect([blocked.status, blocked.body.code]).toEqual([422, 'VENDOR_NOT_ACTIVE']);
     const ok = await w.c(
       'post',
       '/staff',
-      body({ employerType: 'AGENCY', vendorId: 6, agencyStaffRef: 'SF-77' }),
+      body({ employerType: 'AGENCY', vendorId: agency.id, agencyStaffRef: 'SF-77' }),
       { headers: idem() },
     );
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     expect(ok.body.data).toMatchObject({
       employerType: 'AGENCY',
-      vendor: { id: 6, name: 'SecureForce' },
+      vendor: { id: agency.id, name: 'SecureForce' },
       agencyStaffRef: 'SF-77',
     });
   });
@@ -630,12 +643,12 @@ describe('20.1 state actions, login, credentials, blacklist (8.5 – 8.8)', () =
     expect((await help.reload()).status).toBe('SUSPENDED');
     // BR-20-6
     await SocietyStaff.update({ status: 'ACTIVE' }, { where: { id: staff.id } });
-    await SocietyStaff.update(
-      { employerType: 'AGENCY', vendorId: 77 }, // vendorId has no FK until module 21
-      { where: { id: staff.id } },
-    );
-    setStaffPorts({ vendors: { get: async () => ({ id: 77, name: 'SecureForce', status: 'BLOCKED' }) } });
-    await sequelize.transaction(t => staffHooks.onVendorBlocked(t, w.sid, 77));
+    const agency = await makeVendor(w.sid, { legalName: 'SecureForce' }); // society_staff.vendorId → vendors (module 21)
+    await SocietyStaff.update({ employerType: 'AGENCY', vendorId: agency.id }, { where: { id: staff.id } });
+    setStaffPorts({
+      vendors: { get: async () => ({ id: agency.id, name: 'SecureForce', status: 'BLOCKED' }) },
+    });
+    await sequelize.transaction(t => staffHooks.onVendorBlocked(t, w.sid, agency.id));
     expect((await SocietyStaff.findByPk(staff.id))!).toMatchObject({
       status: 'SUSPENDED',
       statusReason: 'VENDOR_BLOCKED',

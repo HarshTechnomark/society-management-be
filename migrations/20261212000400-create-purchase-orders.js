@@ -1,0 +1,78 @@
+'use strict';
+/**
+ * Module 21 section 7.3: `purchase_orders`. Versioned, not paranoid (BR-21-23: DRAFT / REJECTED without a number are hard-deleted).
+ * `approvalRequestId` has no FK (module 14 purge order); `pdfFileId` has no FK (files live outside MySQL, as modules 17 to 20). Prefix `pur` (`po` is module 12 `payment_orders`; the spec names `ck_po_total`, `ck_po_gst`, `ck_po_gst2`, `ck_po_number`, `ck_po_received` are kept).
+ */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE purchase_orders (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        poNumber VARCHAR(30) NULL,
+        vendorId BIGINT UNSIGNED NOT NULL,
+        vendorContractId BIGINT UNSIGNED NULL,
+        title VARCHAR(150) NOT NULL,
+        description VARCHAR(2000) NULL,
+        orderType VARCHAR(8) NOT NULL DEFAULT 'GOODS',
+        isInterState TINYINT(1) NOT NULL DEFAULT 0,
+        expectedDeliveryDate DATE NULL,
+        deliveryLocationNodeId BIGINT UNSIGNED NULL,
+        ledgerAccountCode VARCHAR(20) NULL,
+        terms VARCHAR(2000) NULL,
+        subtotalPaise BIGINT NOT NULL DEFAULT 0,
+        cgstPaise BIGINT NOT NULL DEFAULT 0,
+        sgstPaise BIGINT NOT NULL DEFAULT 0,
+        igstPaise BIGINT NOT NULL DEFAULT 0,
+        totalPaise BIGINT NOT NULL DEFAULT 0,
+        receivedValuePaise BIGINT NOT NULL DEFAULT 0,
+        billedTaxablePaise BIGINT NOT NULL DEFAULT 0,
+        quotations JSON NULL,
+        selectedQuotationNo TINYINT UNSIGNED NULL,
+        quotationJustification VARCHAR(1000) NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
+        approvalRequestId BIGINT UNSIGNED NULL,
+        decisionReason VARCHAR(500) NULL,
+        orderDate DATE NULL,
+        approvedAt DATETIME(3) NULL,
+        issuedAt DATETIME(3) NULL,
+        issuedBy BIGINT UNSIGNED NULL,
+        lastReceivedOn DATE NULL,
+        cancelledAt DATETIME(3) NULL,
+        cancelReason VARCHAR(500) NULL,
+        closedAt DATETIME(3) NULL,
+        closeReason VARCHAR(500) NULL,
+        pdfFileId BIGINT UNSIGNED NULL,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_po_number (societyId, poNumber),
+        KEY ix_po_status (societyId, status, createdAt),
+        KEY ix_po_vendor (societyId, vendorId, status),
+        KEY ix_po_contract (societyId, vendorContractId),
+        KEY ix_po_approval (approvalRequestId),
+        CONSTRAINT fk_pur_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pur_vendor FOREIGN KEY (vendorId) REFERENCES vendors (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pur_contract FOREIGN KEY (vendorContractId) REFERENCES vendor_contracts (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pur_location FOREIGN KEY (deliveryLocationNodeId) REFERENCES location_nodes (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_pur_issued_by FOREIGN KEY (issuedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_pur_created_by FOREIGN KEY (createdBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_pur_updated_by FOREIGN KEY (updatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT ck_pur_order_type CHECK (orderType IN ('GOODS','SERVICE','WORKS')),
+        CONSTRAINT ck_pur_status CHECK (status IN ('DRAFT','PENDING_APPROVAL','CHANGES_REQUESTED','REJECTED','APPROVED','ISSUED','PARTIALLY_RECEIVED','RECEIVED','CLOSED','CANCELLED')),
+        CONSTRAINT ck_pur_amounts CHECK (subtotalPaise >= 0 AND cgstPaise >= 0 AND sgstPaise >= 0 AND igstPaise >= 0 AND billedTaxablePaise >= 0),
+        CONSTRAINT ck_po_total CHECK (totalPaise = subtotalPaise + cgstPaise + sgstPaise + igstPaise),
+        CONSTRAINT ck_po_gst CHECK (isInterState = 1 OR igstPaise = 0),
+        CONSTRAINT ck_po_gst2 CHECK (isInterState = 0 OR (cgstPaise = 0 AND sgstPaise = 0)),
+        CONSTRAINT ck_po_number CHECK (status IN ('DRAFT','PENDING_APPROVAL','CHANGES_REQUESTED','REJECTED') OR poNumber IS NOT NULL),
+        CONSTRAINT ck_po_received CHECK (receivedValuePaise BETWEEN 0 AND subtotalPaise),
+        CONSTRAINT ck_pur_quote_no CHECK (selectedQuotationNo IS NULL OR selectedQuotationNo BETWEEN 1 AND 5)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  },
+  async down(qi) {
+    await qi.sequelize.query('DROP TABLE IF EXISTS purchase_orders');
+  },
+};

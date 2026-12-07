@@ -23,6 +23,7 @@ import { registerGate } from './modules/gate/gate.public';
 import { registerAmenities } from './modules/amenities/amenities.public';
 import { registerParking } from './modules/parking/parking.public';
 import { registerStaff } from './modules/staff/staff.public';
+import { registerVendors } from './modules/vendors/vendors.public';
 import { registerApprovals } from './modules/approvals/approvals.public';
 import { assertCatalogueComplete } from './modules/subscriptions/subscriptions.seed';
 
@@ -50,6 +51,7 @@ async function main(): Promise<void> {
   registerAmenities(); // module 18: templates, export provider, purge handler, queue `amenities`, module 08/12/13/14 hooks
   registerParking(); // module 19: templates, export provider, purge handler, queue `parking`, module 08 unit guard, module 09 hook
   registerStaff(); // module 20: templates, export provider, purge handler, queue `staff`, module 17 staff port, module 15 staff directory
+  registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
   await assertCatalogueComplete(); // every catalogue key has a row in every plan version (module 04)
   await startWorkers();
   logger.info('society-worker started');

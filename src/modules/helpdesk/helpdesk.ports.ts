@@ -37,6 +37,11 @@ export interface VendorsPort {
   getAssignable(societyId: number, vendorId: number): Promise<{ id: number; name: string } | null>;
   /** BR-15-53: vendors the user may act for. Placeholder: none. */
   vendorIdsForUser(societyId: number, userId: number): Promise<number[]>;
+  /** 8.21 `GET /tickets/assignees` vendors: ACTIVE vendors, name or code matching `q`. Placeholder: none. */
+  listAssignable?(
+    societyId: number,
+    o?: { q?: string },
+  ): Promise<{ vendorId: number; name: string; category: string }[]>;
 }
 export interface WorkOrdersPort {
   /** BR-15-36: creates the work order of a VENDOR assignment. Placeholder: records and returns a fake id. */

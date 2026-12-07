@@ -1086,4 +1086,22 @@ describe('public API and hooks (8.29, 8.30, 8.31)', () => {
     expect((await Ticket.findByPk(r.id))!.status).toBe('OPEN');
     expect(await TicketComment.count({ where: { ticketId: r.id, kind: 'SYSTEM' } })).toBe(2);
   });
+  it('8.29: a completed work order resolves an ASSIGNED ticket of its assignment (the hook starts it for the assignee, then resolves as system)', async () => {
+    const w = await helpdeskWorld();
+    const r = await personal(w);
+    const admin = userActor(w.admin, types('ADMIN'));
+    await run(t => assignTicket(w.admin, r.id, admin, { type: 'MEMBER', userId: w.fm.id }, t));
+    await TicketAssignment.update({ workOrderId: 77 }, { where: { ticketId: r.id, endedAt: null } });
+    expect((await Ticket.findByPk(r.id))!.status).toBe('ASSIGNED');
+    await run(t =>
+      helpdeskHooks.onWorkOrderCompleted(
+        w.admin,
+        { ticketId: r.id, workOrderId: 77, note: 'Rope tension adjusted' },
+        t,
+      ),
+    );
+    const after = (await Ticket.findByPk(r.id))!;
+    expect(after.status).toBe('RESOLVED');
+    expect(after.firstResponseAt).toBeTruthy();
+  });
 });
