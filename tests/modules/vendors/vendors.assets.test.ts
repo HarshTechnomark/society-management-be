@@ -2,7 +2,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { Asset, AuditLog, InboxItem, MaintenanceSchedule, Notification, closeDb } from '../../../src/models';
 import { drainQueues, queueInspector } from '../../../src/lib/queue';
 import { VENDORS_QUEUE } from '../../../src/modules/vendors/vendors.constants';
-import { vendorsPortCalls } from '../../../src/modules/vendors/vendors.ports';
+import { setVendorsPorts, vendorsPortCalls, vendorsPorts } from '../../../src/modules/vendors/vendors.ports';
+import { wireDocumentsPorts } from '../../../src/modules/documents/documents.wire';
 import { assets } from '../../../src/modules/vendors/vendors.public';
 import { warrantyReminders } from '../../../src/modules/vendors/vendors.assets.service';
 import { idem } from '../../helpers/access';
@@ -35,6 +36,21 @@ describe('module 21 assets (part 21.4, 8.5)', () => {
   beforeEach(async () => {
     await resetVendors();
     w = await vendorsWorld();
+    // module 23 is built: statutory items are real compliance items (FK fk_assets_compliance_item); calls are still recorded
+    wireDocumentsPorts();
+    const real = vendorsPorts().compliance;
+    setVendorsPorts({
+      compliance: {
+        upsertForAsset: async (ctx, input, t) => {
+          vendorsPortCalls.push({ fn: 'compliance.upsertForAsset', input, t });
+          return real.upsertForAsset(ctx, input, t);
+        },
+        closeForAsset: async (ctx, input, t) => {
+          vendorsPortCalls.push({ fn: 'compliance.closeForAsset', input, t });
+          return real.closeForAsset(ctx, input, t);
+        },
+      },
+    });
   });
   const fm = () => w.facilityManager.c;
   const create = (body: Record<string, unknown>) =>

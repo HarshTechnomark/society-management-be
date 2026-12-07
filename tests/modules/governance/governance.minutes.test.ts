@@ -231,6 +231,11 @@ describe('module 22 part 22.2: minutes (BR-22-32..38)', () => {
     expect(await audits('governance.minutes.erratum_added')).toBe(1);
     await drainQueues();
     expect(governancePortCalls.filter(c => c.fn === 'renderer.minutesPdf')).toHaveLength(1);
+    // committee minutes stay with the committee even when general body minutes go to members
+    expect(governancePortCalls.find(c => c.fn === 'documents.fileFromSource')?.input).toMatchObject({
+      sourceType: 'MINUTES',
+      visibility: 'COMMITTEE',
+    });
     await Meeting.update(
       {
         minutesErrata: Array.from({ length: 50 }, () => ({

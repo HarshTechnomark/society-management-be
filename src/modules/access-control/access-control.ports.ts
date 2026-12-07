@@ -68,6 +68,10 @@ export interface AccessPorts {
   governance: {
     onMemberEnded(societyId: number, userId: number, tx: Transaction): Promise<void>;
   };
+  /** Module 23 (BR-23-71): compliance items stop being owned or backed up by the ended member; the Secretary is told. */
+  documents: {
+    onMemberEnded(societyId: number, userId: number, tx: Transaction): Promise<void>;
+  };
   /** Module 01 file service: stores an export and returns a short-lived download link. */
   files: {
     storeExport(
@@ -79,7 +83,8 @@ export interface AccessPorts {
 
 const noop = async () => {};
 const exports_ = new Map<number, { name: string; contentType: string; content: string; expiresAt: Date }>();
-let exportSeq = 0;
+// Clock-based outside tests (as `fileSeq` in societies.ports.ts), so a restart or a second process never reuses an id.
+let exportSeq = process.env.NODE_ENV === 'test' ? 0 : Date.now() * 1000;
 /** Placeholder file store for exports (memory); `dev.routes.ts` serves it outside production. */
 export const placeholderExports = exports_;
 
@@ -120,6 +125,7 @@ export const defaultAccessPorts: AccessPorts = {
   },
   approvals: { onMemberEnded: noop },
   governance: { onMemberEnded: noop },
+  documents: { onMemberEnded: noop },
   files: {
     storeExport: async (_ctx, input) => {
       const fileId = ++exportSeq;

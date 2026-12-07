@@ -25,6 +25,7 @@ import { registerPlatformOps } from '../src/modules/platform-ops/platform-ops.pu
 import { seedSocietySetup } from '../seeders/society-setup';
 import { registerSocietySetup } from '../src/modules/society-setup/society-setup.public';
 import { wireApprovalsPorts } from '../src/modules/approvals/approvals.wire';
+import { wireDocumentsPorts } from '../src/modules/documents/documents.wire';
 import { registerCommunication } from '../src/modules/communication/communication.public';
 import { registerHelpdesk } from '../src/modules/helpdesk/helpdesk.public';
 import { registerGate } from '../src/modules/gate/gate.public';
@@ -35,10 +36,12 @@ import { registerParking } from '../src/modules/parking/parking.public';
 import { registerStaff } from '../src/modules/staff/staff.public';
 import { registerVendors } from '../src/modules/vendors/vendors.public';
 import { registerGovernance } from '../src/modules/governance/governance.public';
+import { registerDocuments } from '../src/modules/documents/documents.public';
 import { seedParking } from '../seeders/parking';
 import { seedStaff } from '../seeders/staff';
 import { seedVendors } from '../seeders/vendors';
 import { seedGovernance } from '../seeders/governance';
+import { seedDocuments } from '../seeders/documents';
 import { registerApprovals } from '../src/modules/approvals/approvals.public';
 import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
@@ -70,6 +73,7 @@ async function main(): Promise<void> {
   registerPlatformOps();
   registerSocietySetup();
   wireApprovalsPorts(); // module 14: real approvals engine behind every placeholder port, before the modules register their types
+  wireDocumentsPorts(); // module 23: real documents / registers / rule book / compliance behind the module 03, 09, 19, 21 and 22 ports
   registerResidents();
   registerCommittee();
   registerAccounts();
@@ -84,6 +88,7 @@ async function main(): Promise<void> {
   registerStaff(); // module 20: templates, export provider, purge handler, queue `staff`, module 17 staff port, module 15 staff directory
   registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
   registerGovernance(); // module 22: templates, export provider, purge handler, MINUTES approval type, module 16 VOTE target, queue `governance`
+  registerDocuments(); // module 23: templates, export provider, purge + retention handlers, 3 approval types, queue `documents`
   const cat = await seedSubscriptionCatalogue();
   out(
     `subscriptions-catalogue: plans created ${cat.plansCreated}, entitlement rows added ${cat.rowsAdded}, add-ons created ${cat.addonsCreated}`,
@@ -189,6 +194,9 @@ async function main(): Promise<void> {
     // module 22: section 16 demo governance (Sky Heights only; extra owner logins, parts add meetings, polls, an election)
     const gv = await seedGovernance();
     out(`governance: created ${gv.created.join('; ') || 'none'}, skipped ${gv.skipped.join('; ') || 'none'}`);
+    // module 23: section 16 demo documents, registers, certificates, rules, compliance (parts fill the seeders)
+    const dc = await seedDocuments();
+    out(`documents: created ${dc.created.join('; ') || 'none'}, skipped ${dc.skipped.join('; ') || 'none'}`);
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

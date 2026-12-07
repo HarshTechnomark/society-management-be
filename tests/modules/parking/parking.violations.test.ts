@@ -13,7 +13,8 @@ import {
 import { advance, setNow } from '../../../src/lib/clock';
 import { resetRateLimits } from '../../../src/middlewares/rateLimit.middleware';
 import { flushAcl } from '../../../src/modules/access-control/access-control.cache';
-import { parkingPortCalls, setParkingPorts } from '../../../src/modules/parking/parking.ports';
+import { parkingPortCalls, parkingPorts, setParkingPorts } from '../../../src/modules/parking/parking.ports';
+import { wireDocumentsPorts } from '../../../src/modules/documents/documents.wire';
 import { parkingHooks, vehicles } from '../../../src/modules/parking/parking.public';
 import { runViolationEscalation } from '../../../src/modules/parking/parking.violations.jobs';
 import { gatePortCalls } from '../../../src/modules/gate/gate.ports';
@@ -38,6 +39,17 @@ beforeAll(async () => {
   await resetParking();
   w = await part3World('PREMIUM');
   other = await part3World('PREMIUM');
+  // module 23 is built: fines create a real rule violation (FK fk_pv_rule_violation); the call is still recorded for T19-27
+  wireDocumentsPorts();
+  const real = parkingPorts().ruleViolations.create;
+  setParkingPorts({
+    ruleViolations: {
+      create: async (ctx, input, t) => {
+        parkingPortCalls.push({ fn: 'ruleViolations.create', input, t });
+        return real(ctx, input, t);
+      },
+    },
+  });
   setNow('2026-11-16T04:30:00Z');
 }, 240_000);
 /** Ages a violation (the admin session would idle out if the clock moved 30 minutes). */

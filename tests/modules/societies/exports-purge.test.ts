@@ -44,6 +44,8 @@ import { registerVendorsExports } from '../../../src/modules/vendors/vendors.exp
 import { registerVendorsPurge } from '../../../src/modules/vendors/vendors.purge';
 import { registerGovernanceExports } from '../../../src/modules/governance/governance.exports';
 import { registerGovernancePurge } from '../../../src/modules/governance/governance.purge';
+import { registerDocumentsExports } from '../../../src/modules/documents/documents.exports';
+import { registerDocumentsPurge } from '../../../src/modules/documents/documents.purge';
 import { registerApprovals } from '../../../src/modules/approvals/approvals.public';
 import { registerPayments } from '../../../src/modules/payments/payments.public';
 import { registerCommunication } from '../../../src/modules/communication/communication.public';
@@ -286,6 +288,8 @@ describe('society data export (8.24, 6.6, BR-05-22 to BR-05-24)', () => {
     registerVendorsPurge();
     registerGovernanceExports(); // module 22 registers its ten tables at start-up (registerGovernance())
     registerGovernancePurge();
+    registerDocumentsExports(); // module 23 registers its twelve tables at start-up (registerDocuments())
+    registerDocumentsPurge();
     const covered = new Set(exportProviders().flatMap(p => p.tables.map(t => t.name)));
     // audit_logs: module 07 audit export; idempotency_keys: request plumbing; society_notes: platform internal (BR-05-34);
     // member_grants, role_permissions: permission plumbing; entitlement_overrides, feature_flag_overrides: platform config;

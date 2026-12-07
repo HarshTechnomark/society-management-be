@@ -166,6 +166,18 @@ import { PollVote } from './poll-vote.model';
 import { Election } from './election.model';
 import { ElectionVote } from './election-vote.model';
 import { ElectionCandidate } from './election-candidate.model';
+import { DocumentFolder } from './document-folder.model';
+import { Document } from './document.model';
+import { DocumentVersion } from './document-version.model';
+import { MemberRegisterEntry } from './member-register-entry.model';
+import { ShareCertificate } from './share-certificate.model';
+import { Nomination } from './nomination.model';
+import { ComplianceItem } from './compliance-item.model';
+import { ComplianceOccurrence } from './compliance-occurrence.model';
+import { SocietyRule } from './society-rule.model';
+import { RuleViolation } from './rule-violation.model';
+import { CertificateRequest } from './certificate-request.model';
+import { DocumentJob } from './document-job.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -348,6 +360,18 @@ const models = {
   Election,
   ElectionVote,
   ElectionCandidate,
+  DocumentFolder,
+  Document,
+  DocumentVersion,
+  MemberRegisterEntry,
+  ShareCertificate,
+  Nomination,
+  ComplianceItem,
+  ComplianceOccurrence,
+  SocietyRule,
+  RuleViolation,
+  CertificateRequest,
+  DocumentJob,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -863,6 +887,46 @@ Election.hasMany(ElectionCandidate, { as: 'candidates', foreignKey: 'electionId'
 ElectionVote.belongsTo(Election, { as: 'election', foreignKey: 'electionId' });
 ElectionCandidate.belongsTo(Election, { as: 'election', foreignKey: 'electionId' });
 
+// module 23 (section 7)
+DocumentFolder.belongsTo(Society, { foreignKey: 'societyId' });
+DocumentFolder.belongsTo(DocumentFolder, { as: 'parent', foreignKey: 'parentId' });
+DocumentFolder.hasMany(DocumentFolder, { as: 'children', foreignKey: 'parentId' });
+DocumentFolder.hasMany(Document, { as: 'documents', foreignKey: 'folderId' });
+Document.belongsTo(DocumentFolder, { as: 'folder', foreignKey: 'folderId' });
+Document.hasMany(DocumentVersion, { as: 'versions', foreignKey: 'documentId' });
+Document.belongsTo(DocumentVersion, {
+  as: 'currentVersion',
+  foreignKey: 'currentVersionId',
+  constraints: false,
+});
+DocumentVersion.belongsTo(Document, { as: 'document', foreignKey: 'documentId' });
+MemberRegisterEntry.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+MemberRegisterEntry.belongsTo(Resident, { as: 'resident', foreignKey: 'residentId' });
+MemberRegisterEntry.belongsTo(ShareCertificate, { as: 'shareCertificate', foreignKey: 'shareCertificateId' });
+MemberRegisterEntry.hasMany(Nomination, { as: 'nominations', foreignKey: 'memberEntryId' });
+ShareCertificate.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+ShareCertificate.belongsTo(ShareCertificate, { as: 'duplicateOf', foreignKey: 'duplicateOfId' });
+ShareCertificate.belongsTo(ShareCertificate, {
+  as: 'previousCertificate',
+  foreignKey: 'previousCertificateId',
+});
+ShareCertificate.belongsTo(ShareCertificate, { as: 'supersededBy', foreignKey: 'supersededById' });
+ShareCertificate.hasMany(MemberRegisterEntry, { as: 'registerEntries', foreignKey: 'shareCertificateId' });
+Nomination.belongsTo(MemberRegisterEntry, { as: 'memberEntry', foreignKey: 'memberEntryId' });
+ComplianceItem.hasMany(ComplianceOccurrence, { as: 'occurrences', foreignKey: 'itemId' });
+ComplianceItem.belongsTo(User, { as: 'owner', foreignKey: 'ownerUserId' });
+ComplianceItem.belongsTo(User, { as: 'backup', foreignKey: 'backupUserId' });
+ComplianceOccurrence.belongsTo(ComplianceItem, { as: 'item', foreignKey: 'itemId' });
+ComplianceOccurrence.belongsTo(Document, { as: 'evidence', foreignKey: 'evidenceDocumentId' });
+SocietyRule.hasMany(RuleViolation, { as: 'violations', foreignKey: 'ruleId' });
+RuleViolation.belongsTo(SocietyRule, { as: 'rule', foreignKey: 'ruleId' });
+RuleViolation.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+RuleViolation.belongsTo(Invoice, { as: 'invoice', foreignKey: 'invoiceId' });
+CertificateRequest.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+CertificateRequest.belongsTo(Resident, { as: 'requester', foreignKey: 'requesterResidentId' });
+CertificateRequest.belongsTo(Invoice, { as: 'feeInvoice', foreignKey: 'feeInvoiceId' });
+CertificateRequest.belongsTo(ShareCertificate, { as: 'shareCertificate', foreignKey: 'shareCertificateId' });
+
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
 export {
@@ -1032,6 +1096,18 @@ export {
   Election,
   ElectionVote,
   ElectionCandidate,
+  DocumentFolder,
+  Document,
+  DocumentVersion,
+  MemberRegisterEntry,
+  ShareCertificate,
+  Nomination,
+  ComplianceItem,
+  ComplianceOccurrence,
+  SocietyRule,
+  RuleViolation,
+  CertificateRequest,
+  DocumentJob,
 };
 
 export async function closeDb(): Promise<void> {

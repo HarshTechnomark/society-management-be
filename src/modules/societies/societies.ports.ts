@@ -67,8 +67,12 @@ export const portCalls: PortCall[] = [];
 
 /** Placeholder file store (memory) until the module 01 files service exists; `GET /api/v1/dev/files/:id` serves it outside production. */
 export const placeholderFiles = new Map<number, StoredFile>();
-// Outside tests the ids start from the clock, so a restart never reuses an id that a database row still points to.
-let fileSeq = process.env.NODE_ENV === 'test' ? 0 : Math.floor(Date.now() / 1000);
+/**
+ * Outside tests the ids start from the clock in microseconds: a restart never reuses an id that a database row still
+ * points to, and two processes (the seed and the API started seconds later) cannot count into each other's range
+ * (a process would need a million files per second of head start). The largest value stays far below 2^53.
+ */
+let fileSeq = process.env.NODE_ENV === 'test' ? 0 : Date.now() * 1000;
 /** A fresh id from the same sequence `storeSystemFile` uses (module 08 puts import files into the memory store with it). */
 export const nextPlaceholderFileId = (): number => ++fileSeq;
 

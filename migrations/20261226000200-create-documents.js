@@ -1,0 +1,75 @@
+'use strict';
+/**
+ * Module 23 section 7.2: `documents` (library entries; archived and purged as tombstones, never deleted). `currentVersionId` gets its FK in
+ * `…000300` once `document_versions` exists. Two ngram FULLTEXT indexes (BR-23-7). Prefix `documents`.
+ */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE documents (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        folderId BIGINT UNSIGNED NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        category VARCHAR(15) NOT NULL,
+        description VARCHAR(1000) NULL,
+        tags JSON NULL,
+        documentNo VARCHAR(60) NULL,
+        financialYear CHAR(7) NULL,
+        validFrom DATE NULL,
+        validUntil DATE NULL,
+        currentVersionId BIGINT UNSIGNED NULL,
+        versionCount SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+        status VARCHAR(10) NOT NULL DEFAULT 'ACTIVE',
+        archivedAt DATETIME(3) NULL,
+        archiveReason VARCHAR(300) NULL,
+        purgedAt DATETIME(3) NULL,
+        retentionClass VARCHAR(10) NOT NULL,
+        retainUntil DATE NULL,
+        legalHold TINYINT(1) NOT NULL DEFAULT 0,
+        legalHoldReason VARCHAR(300) NULL,
+        legalHoldAt DATETIME(3) NULL,
+        legalHoldBy BIGINT UNSIGNED NULL,
+        sourceModule VARCHAR(40) NULL,
+        sourceType VARCHAR(40) NULL,
+        sourceId BIGINT UNSIGNED NULL,
+        searchText VARCHAR(2000) NOT NULL DEFAULT '',
+        extractedText MEDIUMTEXT NULL,
+        lastReminderOffset SMALLINT UNSIGNED NULL,
+        expiredNotifiedAt DATETIME(3) NULL,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        PRIMARY KEY (id),
+        KEY ix_documents_folder (societyId, folderId, status, title),
+        KEY ix_documents_category (societyId, category, status, financialYear),
+        KEY ix_documents_validity (societyId, status, validUntil),
+        KEY ix_documents_retention (status, retentionClass, retainUntil),
+        KEY ix_documents_current (currentVersionId),
+        UNIQUE KEY uq_documents_source (societyId, sourceModule, sourceType, sourceId),
+        FULLTEXT KEY ft_documents_search (searchText) WITH PARSER ngram,
+        FULLTEXT KEY ft_documents_text (extractedText) WITH PARSER ngram,
+        CONSTRAINT fk_documents_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_documents_folder FOREIGN KEY (folderId) REFERENCES document_folders (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_documents_hold_by FOREIGN KEY (legalHoldBy) REFERENCES users (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_documents_created_by FOREIGN KEY (createdBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_documents_updated_by FOREIGN KEY (updatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT ck_documents_category CHECK (category IN ('BYLAWS','POLICY','MINUTES','AUDIT_REPORT','FINANCIAL','INSURANCE','AMC','LICENCE','CONTRACT','NOTICE','CERTIFICATE','REGISTER','OTHER')),
+        CONSTRAINT ck_documents_status CHECK (status IN ('ACTIVE','ARCHIVED','PURGED')),
+        CONSTRAINT ck_documents_retention CHECK (retentionClass IN ('PERMANENT','YEARS_8','YEARS_3','NONE')),
+        CONSTRAINT ck_documents_fy CHECK (financialYear IS NULL OR REGEXP_LIKE(financialYear, '^[0-9]{4}-[0-9]{2}$')),
+        CONSTRAINT ck_documents_validity CHECK (validFrom IS NULL OR validUntil IS NULL OR validUntil >= validFrom),
+        CONSTRAINT ck_documents_versions CHECK (versionCount <= 50),
+        CONSTRAINT ck_documents_source CHECK ((sourceModule IS NULL AND sourceType IS NULL AND sourceId IS NULL) OR (sourceModule IS NOT NULL AND sourceType IS NOT NULL AND sourceId IS NOT NULL)),
+        CONSTRAINT ck_documents_source_module CHECK (sourceModule IS NULL OR REGEXP_LIKE(sourceModule, '^[a-z_]{2,40}$')),
+        CONSTRAINT ck_documents_hold CHECK (legalHold = 0 OR legalHoldReason IS NOT NULL),
+        CONSTRAINT ck_documents_archived CHECK (status = 'ACTIVE' OR archivedAt IS NOT NULL),
+        CONSTRAINT ck_documents_purged CHECK ((status = 'PURGED') = (purgedAt IS NOT NULL))
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  },
+  async down(qi) {
+    await qi.sequelize.query('DROP TABLE IF EXISTS documents');
+  },
+};

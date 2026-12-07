@@ -61,7 +61,15 @@ devRoutes.get('/exports/:id', (req, res, next) => {
 /** Placeholder file download (module 05 data export parts) until the module 01 file service exists. */
 devRoutes.get('/files/:id', (req, res, next) => {
   const f = placeholderFiles.get(Number(req.params.id));
-  if (!f || f.status !== 'CLEAN') return next(new AppError(404, 'NOT_FOUND', 'File not found'));
+  // the memory store does not survive a restart, and a seed run keeps its files in its own process
+  if (!f)
+    return next(
+      new AppError(404, 'FILE_NOT_FOUND', 'This file was kept in memory and is gone after a restart.'),
+    );
+  if (f.status !== 'CLEAN')
+    return next(
+      new AppError(409, 'FILE_NOT_READY', 'The file is still being checked. Try again in a moment.'),
+    );
   res.setHeader('Content-Type', f.contentType);
   res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
   res.send(f.content);

@@ -48,6 +48,7 @@ export const PUBLIC_ROUTES: Rule[] = [
   { method: 'POST', path: '/gate/devices/pair' }, // module 17 (17.1): pairing code, no session (BR-17-3)
   { method: 'GET', path: '/gate/shift/guards' }, // module 17 (17.1): device cookie only (8.4.1)
   { method: 'POST', path: '/gate/shift/login' }, // module 17 (17.1): device cookie + PIN (8.4.3)
+  { method: 'GET', path: /^\/public\/certificates\/[^/]+\/verify$/ }, // module 23 (23.2): QR verification, rate limited (BR-23-25)
   { method: 'POST', path: /^\/webhooks\// },
 ];
 

@@ -11,6 +11,7 @@ import { registerPlatformBilling } from './modules/platform-billing/platform-bil
 import { registerPlatformOps } from './modules/platform-ops/platform-ops.public';
 import { registerSocietySetup } from './modules/society-setup/society-setup.public';
 import { wireApprovalsPorts } from './modules/approvals/approvals.wire';
+import { wireDocumentsPorts } from './modules/documents/documents.wire';
 import { registerResidents } from './modules/residents/residents.public';
 import { registerCommittee } from './modules/committee/committee.public';
 import { registerAccounts } from './modules/accounts/accounts.public';
@@ -24,6 +25,7 @@ import { registerParking } from './modules/parking/parking.public';
 import { registerStaff } from './modules/staff/staff.public';
 import { registerVendors } from './modules/vendors/vendors.public';
 import { registerGovernance } from './modules/governance/governance.public';
+import { registerDocuments } from './modules/documents/documents.public';
 import { registerApprovals } from './modules/approvals/approvals.public';
 import { assertCatalogueComplete } from './modules/subscriptions/subscriptions.seed';
 import { startWorkers, stopWorkers, usesRedis } from './lib/queue';
@@ -43,6 +45,7 @@ async function main(): Promise<void> {
   registerPlatformOps();
   registerSocietySetup();
   wireApprovalsPorts(); // module 14: real approvals engine behind every placeholder port, before the modules register their types
+  wireDocumentsPorts(); // module 23: real documents / registers / rule book / compliance behind the module 03, 09, 19, 21 and 22 ports
   registerResidents();
   registerCommittee();
   registerAccounts(); // before registerBilling(): installs the real journal behind the module 11 and 12 ports
@@ -57,6 +60,7 @@ async function main(): Promise<void> {
   registerStaff(); // module 20: templates, export provider, purge handler, queue `staff`, module 17 staff port, module 15 staff directory
   registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
   registerGovernance(); // module 22: templates, export provider, purge handler, MINUTES approval type, module 16 VOTE target, queue `governance`
+  registerDocuments(); // module 23: templates, export provider, purge + retention handlers, 3 approval types, queue `documents`
   await assertCatalogueComplete(); // every catalogue key has a row in every plan version (module 04)
   if (!usesRedis()) await startWorkers();
 

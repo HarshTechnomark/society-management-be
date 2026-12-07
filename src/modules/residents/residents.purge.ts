@@ -20,11 +20,19 @@ export const PURGE_TABLES = [
 
 const BATCH = 1000;
 
+/**
+ * Module 23 (BR-23-73, README D8): the statutory register of members is kept after the purge, so the residents it names stay (as module 08
+ * keeps the units that kept records reference).
+ */
+const KEEP: Record<string, string> = {
+  residents: ' AND id NOT IN (SELECT residentId FROM member_register_entries WHERE societyId = :societyId)',
+};
+
 async function deleteBatches(table: string, societyId: number, order: string): Promise<number> {
   let total = 0;
   for (;;) {
     const [, meta] = await sequelize.query(
-      `DELETE FROM ${table} WHERE societyId = :societyId ORDER BY ${order} LIMIT ${BATCH}`,
+      `DELETE FROM ${table} WHERE societyId = :societyId${KEEP[table] ?? ''} ORDER BY ${order} LIMIT ${BATCH}`,
       { replacements: { societyId } },
     );
     const n = Number((meta as { affectedRows?: number })?.affectedRows ?? 0);

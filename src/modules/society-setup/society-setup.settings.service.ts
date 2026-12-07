@@ -210,6 +210,16 @@ export function crossKeyError(
       };
   }
   if (
+    involves('compliance.escalateSecretaryDays', 'compliance.escalateChairmanDays') &&
+    !(num('compliance.escalateChairmanDays') > num('compliance.escalateSecretaryDays'))
+  )
+    return {
+      // module 23 section 2.2: 422 VALIDATION_FAILED
+      code: 'VALIDATION_FAILED',
+      message: 'The Chairman is told later than the Secretary: use more days',
+      keys: ['compliance.escalateSecretaryDays', 'compliance.escalateChairmanDays'],
+    };
+  if (
     involves('committee.minStrength', 'committee.maxStrength') &&
     num('committee.minStrength') > num('committee.maxStrength')
   )

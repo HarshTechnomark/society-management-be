@@ -17,13 +17,15 @@ import {
   type ViolationType,
 } from './parking.constants';
 import type { ParkingSeedReport } from './parking.seed';
-import { nextParkingNo } from './parking.shared';
+import { parkingPorts } from './parking.ports';
+import { nextParkingNo, societyCtx } from './parking.shared';
 import { DEFAULT_TZ, localDateOf } from './parking.time';
 
 /**
  * Part 19.3 demo rows of 7.8 for `sky-heights` (development only, idempotent: skipped when the society has a violation): five violations (one
  * matched to a registered vehicle when 19.2's vehicles exist, a BLOCKING report acknowledged by the flat, one ESCALATED without a plate, one
- * RESOLVED and fined through the module 23 stub id, one DISMISSED) and one ACTIVE guest session on the first guest slot. Photos are not seeded
+ * RESOLVED and fined through the module 23 `ruleViolations.create` port (a real rule violation once `wireDocumentsPorts()` ran), one
+ * DISMISSED) and one ACTIVE guest session on the first guest slot. Photos are not seeded
  * (the module 01 placeholder store is in memory), so `photoFileIds` is empty as after photo retention.
  */
 export async function seedParkingViolationsDemo(): Promise<ParkingSeedReport> {
@@ -64,7 +66,7 @@ export async function seedParkingViolationsDemo(): Promise<ParkingSeedReport> {
       extra?: Record<string, unknown>;
     }) => {
       const violationNo = await nextParkingNo(societyId, NUMBER_SERIES.violation, t);
-      await ParkingViolation.create(
+      const row = await ParkingViolation.create(
         {
           societyId,
           violationNo,
@@ -89,6 +91,7 @@ export async function seedParkingViolationsDemo(): Promise<ParkingSeedReport> {
         { transaction: t },
       );
       created.push(`${violationNo} ${o.violationType} ${o.status}`);
+      return row;
     };
     const offender = vehicle ? vehicle.unitId : flats[1]!.id;
     await make({
@@ -122,7 +125,7 @@ export async function seedParkingViolationsDemo(): Promise<ParkingSeedReport> {
       createdAt: ago(180),
       extra: { escalatedAt: ago(60) },
     });
-    await make({
+    const fined = await make({
       violationType: 'DOUBLE_PARKING',
       source: 'ADMIN',
       status: 'RESOLVED',
@@ -134,11 +137,25 @@ export async function seedParkingViolationsDemo(): Promise<ParkingSeedReport> {
         resolvedAt: ago(3 * 24 * 60 - 30),
         isConfirmed: true,
         resolutionNote: 'Owner moved the car',
-        finePaise: 50000,
-        ruleViolationId: 7701,
-        fineLeviedAt: ago(2 * 24 * 60),
       },
     });
+    // the fine goes through module 23 like `fineViolation` (FK fk_pv_rule_violation: no fake ids)
+    const rv = await parkingPorts().ruleViolations.create(
+      await societyCtx(societyId, 'seed'),
+      {
+        unitId: flats[0]!.id,
+        ruleKey: 'PARKING',
+        description: 'Double parking blocking slot (demo)',
+        finePaise: 50000,
+        refType: 'parking_violation',
+        refId: fined.id,
+      },
+      t,
+    );
+    await fined.update(
+      { finePaise: 50000, ruleViolationId: rv.id, fineLeviedAt: ago(2 * 24 * 60) } as never,
+      { transaction: t },
+    );
     await make({
       violationType: 'GUEST_OVERSTAY',
       source: 'GUARD',

@@ -100,6 +100,7 @@ import { parkingGuestRoutes } from './modules/parking/parking.guest.routes';
 import { staffRoutes } from './modules/staff/staff.routes';
 import { vendorsRoutes } from './modules/vendors/vendors.routes';
 import { governanceRoutes } from './modules/governance/governance.routes';
+import { documentsRoutes } from './modules/documents/documents.routes';
 
 /**
  * Express assembly. Order of the request pipeline: requestId > helmet/cors/cookies > appContext > csrf > auth > routes > error handler.
@@ -252,6 +253,7 @@ export function createApp(): Express {
   api.use(parkingGuestRoutes); // module 19.3: guest parking (admin sessions, resident bookings, gate)
   api.use(staffRoutes); // module 20: /staff, /domestic-help, /me/domestic-help, /gate/staff, /work/staff (parts mount inside staff.routes.ts)
   api.use(vendorsRoutes); // module 21: /vendors, /vendor-contracts, /purchase-orders, /vendor-bills, /assets, /maintenance-schedules, /work-orders, /utility-meters, /utility-readings, /me/utility-readings
+  api.use(documentsRoutes); // module 23: /document-folders, /documents, /certificate-types, /certificate-requests, /public/certificates, /registers, /share-certificates, /rules, /rule-violations, /compliance, /me/society-documents, /me/certificate-*, /me/membership, /me/rule-book, /me/violations
   api.use(governanceRoutes); // module 22: /meetings, /resolutions, /action-items, /polls, /elections, /me/meetings, /me/action-items, /me/polls, /me/elections, /me/governance/home
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);

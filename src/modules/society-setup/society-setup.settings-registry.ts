@@ -29,6 +29,11 @@ export const SETTING_NAMESPACES = [
   'communication',
   'residents',
   'governance',
+  'documents',
+  'certificates',
+  'registers',
+  'rules',
+  'compliance',
 ] as const;
 export type SettingNamespace = (typeof SETTING_NAMESPACES)[number];
 
@@ -52,6 +57,12 @@ const NS_PERMISSIONS: Record<SettingNamespace, { view: string; edit: string }> =
   approvals: { view: 'settings.approval_rules.view', edit: 'settings.approval_rules.edit' },
   committee: { view: 'settings.members.view', edit: 'settings.members.edit' },
   governance: { view: 'governance.meetings.view', edit: 'governance.meetings.approve' },
+  // module 23 (2.2, README D14)
+  documents: { view: 'documents.documents.view', edit: 'documents.documents.edit' },
+  certificates: { view: 'documents.certificates.view', edit: 'documents.certificates.approve' },
+  registers: { view: 'documents.documents.view', edit: 'documents.registers.edit' },
+  rules: { view: 'documents.rules.view', edit: 'documents.rules.approve' },
+  compliance: { view: 'documents.documents.view', edit: 'documents.compliance.edit' },
 };
 const ASSET_PERMISSIONS = { view: 'vendors.assets.view', edit: 'vendors.assets.edit' };
 
@@ -135,6 +146,86 @@ const hours = z
   .object({ start: timeStr, end: timeStr })
   .strict()
   .refine(v => v.start < v.end, 'Start must be before end');
+
+// module 23 `certificates.config` (7.14, BR-23-17)
+const CERTIFICATE_CONFIG_TYPES = [
+  'NOC_SALE',
+  'NOC_RENT',
+  'NOC_LOAN',
+  'ADDRESS_PROOF',
+  'NO_DUES',
+  'MEMBERSHIP',
+  'SHARE_DUPLICATE',
+] as const;
+const OWNER_ONLY_TYPES = new Set(['MEMBERSHIP', 'SHARE_DUPLICATE', 'NOC_SALE', 'NOC_LOAN', 'NOC_RENT']);
+interface CertificateConfigEntry {
+  enabled: boolean;
+  feePaise: number;
+  duesPolicy: 'REQUIRE_CLEAR' | 'MENTION' | 'IGNORE';
+  requesters: 'OWNER' | 'OWNER_OR_TENANT';
+  validityDays: number | null;
+}
+const CERTIFICATE_CONFIG_DEFAULT: Record<string, CertificateConfigEntry> = {
+  NOC_SALE: {
+    enabled: true,
+    feePaise: 0,
+    duesPolicy: 'REQUIRE_CLEAR',
+    requesters: 'OWNER',
+    validityDays: 90,
+  },
+  NOC_RENT: { enabled: true, feePaise: 0, duesPolicy: 'MENTION', requesters: 'OWNER', validityDays: 90 },
+  NOC_LOAN: {
+    enabled: true,
+    feePaise: 0,
+    duesPolicy: 'REQUIRE_CLEAR',
+    requesters: 'OWNER',
+    validityDays: 90,
+  },
+  ADDRESS_PROOF: {
+    enabled: true,
+    feePaise: 0,
+    duesPolicy: 'IGNORE',
+    requesters: 'OWNER_OR_TENANT',
+    validityDays: 180,
+  },
+  NO_DUES: { enabled: true, feePaise: 0, duesPolicy: 'REQUIRE_CLEAR', requesters: 'OWNER', validityDays: 30 },
+  MEMBERSHIP: { enabled: true, feePaise: 0, duesPolicy: 'IGNORE', requesters: 'OWNER', validityDays: null },
+  SHARE_DUPLICATE: {
+    enabled: true,
+    feePaise: 0,
+    duesPolicy: 'IGNORE',
+    requesters: 'OWNER',
+    validityDays: null,
+  },
+};
+const certificateConfigEntry = z
+  .object({
+    enabled: z.boolean(),
+    feePaise: z.number().int().min(0).max(1_000_000),
+    duesPolicy: z.enum(['REQUIRE_CLEAR', 'MENTION', 'IGNORE']),
+    requesters: z.enum(['OWNER', 'OWNER_OR_TENANT']),
+    validityDays: z.number().int().min(1).max(3650).nullable(),
+  })
+  .strict();
+const certificateConfigSchema = z
+  .object(Object.fromEntries(CERTIFICATE_CONFIG_TYPES.map(k => [k, certificateConfigEntry])))
+  .strict()
+  .superRefine((v, c) => {
+    for (const [k, e] of Object.entries(v as Record<string, CertificateConfigEntry>)) {
+      if (k === 'NO_DUES' && e.duesPolicy !== 'REQUIRE_CLEAR')
+        c.addIssue({
+          code: 'custom',
+          path: [k, 'duesPolicy'],
+          message: 'No dues certificates always need clear dues',
+        });
+      if (OWNER_ONLY_TYPES.has(k) && e.requesters !== 'OWNER')
+        c.addIssue({
+          code: 'custom',
+          path: [k, 'requesters'],
+          message: 'Only owners can request this certificate',
+        });
+    }
+  }) as unknown as z.ZodType<Record<string, CertificateConfigEntry>>;
 
 const cfg = {
   int: (
@@ -1252,6 +1343,53 @@ const entries = [
   }),
   cfg.int('governance.electionMinStageHours', 24, 6, 168, 'Shortest election stage in hours', {
     readBy: '22',
+  }),
+  // ---- documents, certificates, registers, rules, compliance (module 23 section 2.2)
+  cfg.json(
+    'documents.expiryReminderDays',
+    [60, 30, 7],
+    uniqueInts(1, 365, 1, 5).refine(descending, 'List the days from the largest to the smallest'),
+    { min: 1, max: 365, minItems: 1, maxItems: 5, descending: true },
+    'Days before a document expires to remind',
+    { readBy: '23' },
+  ),
+  cfg.int('documents.quotaWarnPercent', 80, 50, 95, 'Storage use that triggers a warning (percent)', {
+    readBy: '23',
+  }),
+  cfg.json(
+    'certificates.config',
+    CERTIFICATE_CONFIG_DEFAULT,
+    certificateConfigSchema,
+    { keys: [...CERTIFICATE_CONFIG_TYPES] },
+    'Certificate types: enabled, fee, dues policy, who may request, validity',
+    { readBy: '23' },
+  ),
+  cfg.int('certificates.feePayWithinDays', 7, 1, 30, 'Days to pay a certificate fee', { readBy: '23' }),
+  cfg.int('registers.sharesPerUnit', 5, 1, 1000, 'Shares per flat on a new share certificate', {
+    readBy: '23',
+  }),
+  cfg.int('registers.shareFaceValuePaise', 5000, 100, 10_000_000, 'Face value of one share (paise)', {
+    readBy: '23',
+  }),
+  cfg.str('registers.formLabelMembers', 'Form I', /^.{1,20}$/, 'Label of the register of members', {
+    readBy: '23',
+  }),
+  cfg.str('registers.formLabelShares', 'Form J', /^.{1,20}$/, 'Label of the share register', {
+    readBy: '23',
+  }),
+  cfg.int('rules.repeatWindowDays', 365, 30, 1095, 'Days in which earlier offences count', { readBy: '23' }),
+  cfg.bool('rules.requireNoticeBeforeFine', true, 'A show-cause notice comes before a fine', {
+    readBy: '23',
+  }),
+  cfg.int('rules.noticeResponseDays', 7, 1, 30, 'Days to answer a show-cause notice', { readBy: '23' }),
+  cfg.int('rules.appealDays', 15, 1, 60, 'Days to appeal a fine', { readBy: '23' }),
+  cfg.int('rules.fineDueDays', 15, 1, 60, 'Days to pay a fine', { readBy: '23' }),
+  cfg.int('rules.escalateAtOffence', 3, 2, 10, 'Offence number that alerts the committee', { readBy: '23' }),
+  cfg.int('compliance.escalateSecretaryDays', 3, 0, 30, 'Days overdue before the Secretary is told', {
+    readBy: '23',
+  }),
+  cfg.int('compliance.escalateChairmanDays', 7, 1, 60, 'Days overdue before the Chairman is told', {
+    readBy: '23',
   }),
 ] as [string, SettingDef][];
 

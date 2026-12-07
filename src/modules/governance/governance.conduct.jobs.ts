@@ -70,7 +70,11 @@ export async function renderMinutes(societyId: number, data: JobData): Promise<v
         title: `Minutes · ${row.meetingNo ?? row.title}`.slice(0, 200),
         fileId,
         category: 'GOVERNANCE',
-        visibility: gs.minutesVisibleToMembers ? 'MEMBERS' : 'COMMITTEE',
+        // Only general body minutes may reach every member; committee minutes stay with the committee.
+        visibility:
+          (row.meetingType === 'AGM' || row.meetingType === 'SGM') && gs.minutesVisibleToMembers
+            ? 'MEMBERS'
+            : 'COMMITTEE',
       },
       t,
     );
