@@ -156,6 +156,16 @@ import { MaintenanceSchedule } from './maintenance-schedule.model';
 import { WorkOrder } from './work-order.model';
 import { UtilityMeter } from './utility-meter.model';
 import { UtilityReading } from './utility-reading.model';
+import { Meeting } from './meeting.model';
+import { MeetingAttendee } from './meeting-attendee.model';
+import { AgendaItem } from './agenda-item.model';
+import { Resolution } from './resolution.model';
+import { Poll } from './poll.model';
+import { PollOption } from './poll-option.model';
+import { PollVote } from './poll-vote.model';
+import { Election } from './election.model';
+import { ElectionVote } from './election-vote.model';
+import { ElectionCandidate } from './election-candidate.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -328,6 +338,16 @@ const models = {
   WorkOrder,
   UtilityMeter,
   UtilityReading,
+  Meeting,
+  MeetingAttendee,
+  AgendaItem,
+  Resolution,
+  Poll,
+  PollOption,
+  PollVote,
+  Election,
+  ElectionVote,
+  ElectionCandidate,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -816,6 +836,33 @@ UtilityReading.belongsTo(UtilityMeter, { as: 'meter', foreignKey: 'meterId' });
 UtilityReading.belongsTo(UtilityReading, { as: 'previous', foreignKey: 'previousReadingId' });
 UtilityReading.belongsTo(WorkOrder, { as: 'workOrder', foreignKey: 'workOrderId' });
 
+// module 22 (section 7)
+Meeting.belongsTo(Society, { foreignKey: 'societyId' });
+Meeting.belongsTo(Meeting, { as: 'parent', foreignKey: 'parentMeetingId' });
+Meeting.hasMany(MeetingAttendee, { as: 'attendees', foreignKey: 'meetingId' });
+Meeting.hasMany(AgendaItem, { as: 'items', foreignKey: 'meetingId' });
+Meeting.hasMany(Resolution, { as: 'resolutions', foreignKey: 'meetingId' });
+MeetingAttendee.belongsTo(Meeting, { as: 'meeting', foreignKey: 'meetingId' });
+MeetingAttendee.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+MeetingAttendee.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+MeetingAttendee.belongsTo(MeetingAttendee, { as: 'proxyHolder', foreignKey: 'proxyHolderAttendeeId' });
+AgendaItem.belongsTo(Meeting, { as: 'meeting', foreignKey: 'meetingId' });
+AgendaItem.belongsTo(AgendaItem, { as: 'parentItem', foreignKey: 'parentItemId' });
+AgendaItem.hasOne(Resolution, { as: 'resolution', foreignKey: 'agendaItemId' });
+Resolution.belongsTo(Meeting, { as: 'meeting', foreignKey: 'meetingId' });
+Resolution.belongsTo(AgendaItem, { as: 'agendaItem', foreignKey: 'agendaItemId' });
+Resolution.belongsTo(Poll, { as: 'poll', foreignKey: 'pollId' });
+Poll.hasMany(PollOption, { as: 'options', foreignKey: 'pollId' });
+Poll.hasMany(PollVote, { as: 'roll', foreignKey: 'pollId' });
+Poll.belongsTo(Meeting, { as: 'meeting', foreignKey: 'meetingId' });
+Poll.belongsTo(AgendaItem, { as: 'agendaItem', foreignKey: 'agendaItemId' });
+PollOption.belongsTo(Poll, { as: 'poll', foreignKey: 'pollId' });
+PollVote.belongsTo(Poll, { as: 'poll', foreignKey: 'pollId' });
+Election.hasMany(ElectionVote, { as: 'roll', foreignKey: 'electionId' });
+Election.hasMany(ElectionCandidate, { as: 'candidates', foreignKey: 'electionId' });
+ElectionVote.belongsTo(Election, { as: 'election', foreignKey: 'electionId' });
+ElectionCandidate.belongsTo(Election, { as: 'election', foreignKey: 'electionId' });
+
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
 export {
@@ -975,6 +1022,16 @@ export {
   WorkOrder,
   UtilityMeter,
   UtilityReading,
+  Meeting,
+  MeetingAttendee,
+  AgendaItem,
+  Resolution,
+  Poll,
+  PollOption,
+  PollVote,
+  Election,
+  ElectionVote,
+  ElectionCandidate,
 };
 
 export async function closeDb(): Promise<void> {

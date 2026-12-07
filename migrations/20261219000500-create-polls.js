@@ -1,0 +1,93 @@
+'use strict';
+/**
+ * Module 22 section 7.5: `polls` (informal and formal). `attachedKey` (generated) backs `uq_polls_agenda`: one live poll per agenda item
+ * (BR-22-53). Also adds `resolutions.pollId` → `polls.id` (`fk_res_poll`, 7.4). Paranoid (drafts only), versioned. Prefix `poll`.
+ */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE polls (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        description VARCHAR(2000) NULL,
+        pollKind VARCHAR(8) NOT NULL DEFAULT 'INFORMAL',
+        choiceType VARCHAR(8) NOT NULL DEFAULT 'SINGLE',
+        minChoices TINYINT UNSIGNED NOT NULL DEFAULT 1,
+        maxChoices TINYINT UNSIGNED NOT NULL DEFAULT 1,
+        audience VARCHAR(10) NOT NULL,
+        buildingIds JSON NULL,
+        voteBasis VARCHAR(6) NOT NULL DEFAULT 'UNIT',
+        isAnonymous TINYINT(1) NOT NULL DEFAULT 0,
+        allowVoteChange TINYINT(1) NOT NULL DEFAULT 0,
+        resultVisibility VARCHAR(11) NOT NULL DEFAULT 'AFTER_CLOSE',
+        resultsPublishedAt DATETIME(3) NULL,
+        eligibilityRules JSON NULL,
+        passRule VARCHAR(14) NOT NULL DEFAULT 'NONE',
+        minParticipationBp SMALLINT UNSIGNED NULL,
+        proxyAllowed TINYINT(1) NOT NULL DEFAULT 0,
+        meetingId BIGINT UNSIGNED NULL,
+        agendaItemId BIGINT UNSIGNED NULL,
+        attachedKey BIGINT UNSIGNED GENERATED ALWAYS AS (IF(agendaItemId IS NOT NULL AND status <> 'CANCELLED' AND deletedAt IS NULL, agendaItemId, NULL)) STORED,
+        status VARCHAR(14) NOT NULL DEFAULT 'DRAFT',
+        opensAt DATETIME(3) NULL,
+        closesAt DATETIME(3) NULL,
+        openedAt DATETIME(3) NULL,
+        closedAt DATETIME(3) NULL,
+        cancelledAt DATETIME(3) NULL,
+        cancelReason VARCHAR(300) NULL,
+        eligibleCount INT UNSIGNED NOT NULL DEFAULT 0,
+        ballotsCast INT UNSIGNED NOT NULL DEFAULT 0,
+        rollFrozenAt DATETIME(3) NULL,
+        rollHash CHAR(64) NULL,
+        finalTally JSON NULL,
+        outcome VARCHAR(8) NULL,
+        resultHash CHAR(64) NULL,
+        fewBallots TINYINT(1) NOT NULL DEFAULT 0,
+        integrityStatus VARCHAR(9) NOT NULL DEFAULT 'UNCHECKED',
+        integrityCheckedAt DATETIME(3) NULL,
+        closingReminderSentAt DATETIME(3) NULL,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        deletedAt DATETIME(3) NULL,
+        PRIMARY KEY (id),
+        KEY ix_polls_status_close (societyId, status, closesAt),
+        KEY ix_polls_open (status, opensAt),
+        UNIQUE KEY uq_polls_agenda (attachedKey),
+        KEY ix_polls_meeting (meetingId),
+        KEY ix_polls_item (agendaItemId),
+        CONSTRAINT fk_poll_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_poll_meeting FOREIGN KEY (meetingId) REFERENCES meetings (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_poll_item FOREIGN KEY (agendaItemId) REFERENCES agenda_items (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_poll_created_by FOREIGN KEY (createdBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_poll_updated_by FOREIGN KEY (updatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT ck_poll_kind CHECK (pollKind IN ('INFORMAL','FORMAL')),
+        CONSTRAINT ck_poll_choice CHECK (choiceType IN ('SINGLE','MULTIPLE')),
+        CONSTRAINT ck_poll_audience CHECK (audience IN ('OWNERS','RESIDENTS','COMMITTEE')),
+        CONSTRAINT ck_poll_basis CHECK (voteBasis IN ('UNIT','MEMBER')),
+        CONSTRAINT ck_poll_visibility CHECK (resultVisibility IN ('LIVE','AFTER_CLOSE','ADMIN_ONLY')),
+        CONSTRAINT ck_poll_pass CHECK (passRule IN ('NONE','SIMPLE_MAJORITY','TWO_THIRDS','THREE_QUARTERS')),
+        CONSTRAINT ck_poll_status CHECK (status IN ('DRAFT','SCHEDULED','OPEN','CLOSED','CLOSED_INVALID','CANCELLED')),
+        CONSTRAINT ck_poll_outcome CHECK (outcome IS NULL OR outcome IN ('PASSED','FAILED','NO_RULE')),
+        CONSTRAINT ck_poll_integrity CHECK (integrityStatus IN ('UNCHECKED','OK','MISMATCH')),
+        CONSTRAINT ck_poll_attach CHECK ((meetingId IS NULL) = (agendaItemId IS NULL)),
+        CONSTRAINT ck_poll_single CHECK (choiceType = 'MULTIPLE' OR (minChoices = 1 AND maxChoices = 1)),
+        CONSTRAINT ck_poll_cancel CHECK (status <> 'CANCELLED' OR cancelReason IS NOT NULL),
+        CONSTRAINT ck_poll_choices CHECK (minChoices >= 1 AND maxChoices >= minChoices),
+        CONSTRAINT ck_poll_window CHECK (closesAt IS NULL OR opensAt IS NULL OR closesAt > opensAt),
+        CONSTRAINT ck_poll_formal CHECK (pollKind <> 'FORMAL' OR (allowVoteChange = 0 AND resultVisibility <> 'LIVE')),
+        CONSTRAINT ck_poll_anon CHECK (isAnonymous = 0 OR allowVoteChange = 0),
+        CONSTRAINT ck_poll_bp CHECK (minParticipationBp IS NULL OR minParticipationBp BETWEEN 1 AND 10000)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+    await qi.sequelize.query(
+      'ALTER TABLE resolutions ADD CONSTRAINT fk_res_poll FOREIGN KEY (pollId) REFERENCES polls (id) ON DELETE RESTRICT',
+    );
+  },
+  async down(qi) {
+    await qi.sequelize.query('ALTER TABLE resolutions DROP FOREIGN KEY fk_res_poll');
+    await qi.sequelize.query('DROP TABLE IF EXISTS polls');
+  },
+};

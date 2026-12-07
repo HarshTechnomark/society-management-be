@@ -1,0 +1,77 @@
+'use strict';
+/**
+ * Module 22 section 7.8: `elections` (managing committee election). `activeKey` (generated) backs `uq_el_active`: at most one unfinished
+ * election per society (BR-22-55). `integrityStatus` / `integrityCheckedAt` hold the nightly check result (US-22-12; not in the 7.8 table,
+ * README deviation, same as `polls`). Paranoid (drafts only), versioned. Prefix `el`.
+ */
+module.exports = {
+  async up(qi) {
+    await qi.sequelize.query(`
+      CREATE TABLE elections (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        societyId BIGINT UNSIGNED NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        description VARCHAR(2000) NULL,
+        status VARCHAR(18) NOT NULL DEFAULT 'DRAFT',
+        totalSeats TINYINT UNSIGNED NOT NULL,
+        seatCategories JSON NOT NULL,
+        returningOfficerUserId BIGINT UNSIGNED NOT NULL,
+        voterRules JSON NOT NULL,
+        candidateRules JSON NOT NULL,
+        voteBasis VARCHAR(6) NOT NULL DEFAULT 'UNIT',
+        proxyAllowed TINYINT(1) NOT NULL DEFAULT 0,
+        termStartDate DATE NULL,
+        termEndDate DATE NULL,
+        announcedAt DATETIME(3) NULL,
+        nominationsOpenAt DATETIME(3) NOT NULL,
+        nominationsCloseAt DATETIME(3) NOT NULL,
+        scrutinyEndsAt DATETIME(3) NOT NULL,
+        withdrawalDeadlineAt DATETIME(3) NOT NULL,
+        pollingOpensAt DATETIME(3) NOT NULL,
+        pollingClosesAt DATETIME(3) NOT NULL,
+        rollFrozenAt DATETIME(3) NULL,
+        rollHash CHAR(64) NULL,
+        eligibleCount INT UNSIGNED NOT NULL DEFAULT 0,
+        ballotsCast INT UNSIGNED NOT NULL DEFAULT 0,
+        blankBallots INT UNSIGNED NOT NULL DEFAULT 0,
+        isUnopposed TINYINT(1) NOT NULL DEFAULT 0,
+        countFinalisedAt DATETIME(3) NULL,
+        finalTally JSON NULL,
+        resultHash CHAR(64) NULL,
+        tieBreakJson JSON NULL,
+        resultSummary JSON NULL,
+        resultsDeclaredAt DATETIME(3) NULL,
+        committeeTermId BIGINT UNSIGNED NULL,
+        noticeId BIGINT UNSIGNED NULL,
+        cancelReason VARCHAR(300) NULL,
+        cancelledAt DATETIME(3) NULL,
+        integrityStatus VARCHAR(9) NOT NULL DEFAULT 'UNCHECKED',
+        integrityCheckedAt DATETIME(3) NULL,
+        activeKey TINYINT UNSIGNED GENERATED ALWAYS AS (IF(status IN ('RESULTS_DECLARED','CANCELLED') OR deletedAt IS NOT NULL, NULL, 1)) STORED,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        createdBy BIGINT UNSIGNED NULL,
+        updatedBy BIGINT UNSIGNED NULL,
+        createdAt DATETIME(3) NOT NULL,
+        updatedAt DATETIME(3) NOT NULL,
+        deletedAt DATETIME(3) NULL,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_el_active (societyId, activeKey),
+        KEY ix_el_status (status, pollingOpensAt),
+        KEY ix_el_society (societyId, status),
+        CONSTRAINT fk_el_society FOREIGN KEY (societyId) REFERENCES societies (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_el_officer FOREIGN KEY (returningOfficerUserId) REFERENCES users (id) ON DELETE RESTRICT,
+        CONSTRAINT fk_el_created_by FOREIGN KEY (createdBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT fk_el_updated_by FOREIGN KEY (updatedBy) REFERENCES users (id) ON DELETE SET NULL,
+        CONSTRAINT ck_el_status CHECK (status IN ('DRAFT','ANNOUNCED','NOMINATIONS_OPEN','SCRUTINY','WITHDRAWAL','POLLING','COUNTING','RESULTS_DECLARED','CANCELLED')),
+        CONSTRAINT ck_el_basis CHECK (voteBasis IN ('UNIT','MEMBER')),
+        CONSTRAINT ck_el_integrity CHECK (integrityStatus IN ('UNCHECKED','OK','MISMATCH')),
+        CONSTRAINT ck_el_timeline CHECK (nominationsOpenAt < nominationsCloseAt AND nominationsCloseAt < scrutinyEndsAt AND scrutinyEndsAt < withdrawalDeadlineAt AND withdrawalDeadlineAt < pollingOpensAt AND pollingOpensAt < pollingClosesAt),
+        CONSTRAINT ck_el_seats CHECK (totalSeats BETWEEN 3 AND 25),
+        CONSTRAINT ck_el_term CHECK (termEndDate IS NULL OR termStartDate IS NULL OR termEndDate > termStartDate),
+        CONSTRAINT ck_el_cancel CHECK (status <> 'CANCELLED' OR cancelReason IS NOT NULL)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  },
+  async down(qi) {
+    await qi.sequelize.query('DROP TABLE IF EXISTS elections');
+  },
+};

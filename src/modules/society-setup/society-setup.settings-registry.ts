@@ -28,6 +28,7 @@ export const SETTING_NAMESPACES = [
   'office',
   'communication',
   'residents',
+  'governance',
 ] as const;
 export type SettingNamespace = (typeof SETTING_NAMESPACES)[number];
 
@@ -50,6 +51,7 @@ const NS_PERMISSIONS: Record<SettingNamespace, { view: string; edit: string }> =
   vendors: { view: 'vendors.vendors.view', edit: 'vendors.vendors.edit' },
   approvals: { view: 'settings.approval_rules.view', edit: 'settings.approval_rules.edit' },
   committee: { view: 'settings.members.view', edit: 'settings.members.edit' },
+  governance: { view: 'governance.meetings.view', edit: 'governance.meetings.approve' },
 };
 const ASSET_PERMISSIONS = { view: 'vendors.assets.view', edit: 'vendors.assets.edit' };
 
@@ -1114,6 +1116,142 @@ const entries = [
   cfg.bool('residents.directoryShowTenants', true, 'Show tenants in the directory', { readBy: '09, 26' }),
   cfg.bool('residents.dogVaccinationRequired', true, 'Registered dogs need a vaccination record', {
     readBy: '09',
+  }),
+  // ---- governance (module 22 section 7.11; defaults must be checked against the bye-laws and the MCS Act before go-live)
+  cfg.int('governance.noticeDaysAgm', 14, 1, 60, 'Clear days of notice for an AGM', { readBy: '22' }),
+  cfg.int('governance.noticeDaysSgm', 14, 1, 60, 'Clear days of notice for an SGM', { readBy: '22' }),
+  cfg.int('governance.noticeDaysCommittee', 3, 1, 30, 'Clear days of notice for a committee meeting', {
+    readBy: '22',
+  }),
+  cfg.int('governance.noticeDaysSubCommittee', 1, 0, 30, 'Clear days of notice for a sub-committee meeting', {
+    readBy: '22',
+  }),
+  cfg.int(
+    'governance.noticeDaysAdjourned',
+    7,
+    1,
+    30,
+    'Clear days of notice for an adjourned general meeting',
+    {
+      readBy: '22',
+    },
+  ),
+  cfg.bool('governance.shortNoticeCommittee', false, 'Committee meetings may be called at short notice', {
+    readBy: '22',
+  }),
+  cfg.int('governance.agmDueMonths', 6, 3, 9, 'Months after the year end by which the AGM is due', {
+    readBy: '22',
+  }),
+  cfg.bool('governance.tenantsMayVote', false, 'Tenants may vote (per bye-laws)', { readBy: '22' }),
+  cfg.en(
+    'governance.defaultVoteBasis',
+    'UNIT',
+    ['UNIT', 'MEMBER'] as const,
+    'General meetings count one vote per',
+    {
+      readBy: '22',
+    },
+  ),
+  cfg.json(
+    'governance.quorumRules',
+    {
+      AGM: { rule: 'LOWER_OF', fractionBp: 3333, fixed: 20 },
+      SGM: { rule: 'LOWER_OF', fractionBp: 3333, fixed: 20 },
+      COMMITTEE: { rule: 'MAJORITY' },
+      SUB_COMMITTEE: { rule: 'MAJORITY' },
+    } as Record<string, { rule: string; fractionBp?: number; fixed?: number }>,
+    z
+      .object(
+        Object.fromEntries(
+          ['AGM', 'SGM', 'COMMITTEE', 'SUB_COMMITTEE'].map(k => [
+            k,
+            z
+              .object({
+                rule: z.enum(['MAJORITY', 'FRACTION', 'FIXED', 'LOWER_OF', 'HIGHER_OF']),
+                fractionBp: z.number().int().min(1).max(10000).optional(),
+                fixed: z.number().int().min(1).max(10000).optional(),
+              })
+              .strict()
+              .refine(
+                r =>
+                  (!['FRACTION', 'LOWER_OF', 'HIGHER_OF'].includes(r.rule) || r.fractionBp !== undefined) &&
+                  (!['FIXED', 'LOWER_OF', 'HIGHER_OF'].includes(r.rule) || r.fixed !== undefined),
+                'The rule needs fractionBp and / or fixed',
+              ),
+          ]),
+        ),
+      )
+      .strict() as unknown as z.ZodType<
+      Record<string, { rule: string; fractionBp?: number; fixed?: number }>
+    >,
+    {
+      shape: '{ AGM, SGM, COMMITTEE, SUB_COMMITTEE }: { rule, fractionBp?, fixed? }',
+      fractionBp: [1, 10000],
+      fixed: [1, 10000],
+    },
+    'Quorum rule per meeting type',
+    { readBy: '22' },
+  ),
+  cfg.int('governance.quorumWaitMinutes', 30, 0, 180, 'Minutes to wait for quorum before adjourning', {
+    readBy: '22',
+  }),
+  cfg.en('governance.adjournedQuorum', 'SAME', ['SAME', 'NONE'] as const, 'Quorum of an adjourned meeting', {
+    readBy: '22',
+  }),
+  cfg.en(
+    'governance.specialMajority',
+    'TWO_THIRDS',
+    ['TWO_THIRDS', 'THREE_QUARTERS'] as const,
+    'Majority of a special resolution',
+    { readBy: '22' },
+  ),
+  cfg.bool('governance.chairCastingVote', true, 'The chair has a casting vote in committee meetings', {
+    readBy: '22',
+  }),
+  cfg.bool('governance.proxyMeetings', false, 'Members may appoint a proxy for meetings', { readBy: '22' }),
+  cfg.bool('governance.proxyElections', false, 'Members may appoint a proxy for elections', { readBy: '22' }),
+  cfg.int(
+    'governance.proxyDeadlineHours',
+    24,
+    1,
+    168,
+    'Hours before the start by which a proxy is submitted',
+    {
+      readBy: '22',
+    },
+  ),
+  cfg.int('governance.proxyMaxPerHolder', 2, 1, 10, 'Proxies one person may hold', { readBy: '22' }),
+  cfg.bool('governance.proxyCountsForQuorum', false, 'A verified proxy counts for quorum', { readBy: '22' }),
+  cfg.int('governance.qrTokenSeconds', 60, 30, 300, 'Seconds a venue QR code stays valid', { readBy: '22' }),
+  cfg.json(
+    'governance.meetingReminderHours',
+    [24, 1],
+    uniqueInts(1, 336, 1, 3).refine(descending, 'Values must be in descending order'),
+    { minItems: 1, maxItems: 3, min: 1, max: 336, unique: true, order: 'descending' },
+    'Hours before a meeting on which reminders go out',
+    { readBy: '22' },
+  ),
+  cfg.int('governance.minutesApprovalDays', 30, 7, 90, 'Days after a meeting by which minutes are approved', {
+    readBy: '22',
+  }),
+  cfg.bool('governance.minutesVisibleToMembers', true, 'Members can read approved minutes', { readBy: '22' }),
+  cfg.int('governance.actionReminderDays', 2, 0, 14, 'Days before an action item is due to remind', {
+    readBy: '22',
+  }),
+  cfg.int('governance.actionEscalationDays', 7, 1, 60, 'Days overdue before an action item is escalated', {
+    readBy: '22',
+  }),
+  cfg.int('governance.anonymousMinBallots', 5, 2, 50, 'Ballots before an anonymous result is shown', {
+    readBy: '22',
+  }),
+  cfg.bool('governance.formalVoteReauth', true, 'Formal votes and elections ask for an OTP', {
+    readBy: '22',
+  }),
+  cfg.int('governance.maxDuesPaise', 0, 0, 10_000_000, 'Dues a voter may owe and still vote (paise)', {
+    readBy: '22',
+  }),
+  cfg.int('governance.electionMinStageHours', 24, 6, 168, 'Shortest election stage in hours', {
+    readBy: '22',
   }),
 ] as [string, SettingDef][];
 

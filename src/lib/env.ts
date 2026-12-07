@@ -50,6 +50,12 @@ const schema = z.object({
     .string()
     .refine(v => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes in base64')
     .optional(),
+  // module 22 (governance): HMAC key of the rotating venue QR token (BR-22-14; 32 bytes, base64); required in production. Development and
+  // tests fall back to a fixed built-in key when it is unset (see governance.rules.ts `qrKey`).
+  GOVERNANCE_QR_KEY: z
+    .string()
+    .refine(v => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes in base64')
+    .optional(),
   STATUS_PAGE_ORIGIN: z.string().url().optional(),
   AUDIT_ARCHIVE_PREFIX: z.string().min(1).default('platform/audit-archive'),
   COOKIE_SECURE: z

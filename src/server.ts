@@ -23,6 +23,7 @@ import { registerAmenities } from './modules/amenities/amenities.public';
 import { registerParking } from './modules/parking/parking.public';
 import { registerStaff } from './modules/staff/staff.public';
 import { registerVendors } from './modules/vendors/vendors.public';
+import { registerGovernance } from './modules/governance/governance.public';
 import { registerApprovals } from './modules/approvals/approvals.public';
 import { assertCatalogueComplete } from './modules/subscriptions/subscriptions.seed';
 import { startWorkers, stopWorkers, usesRedis } from './lib/queue';
@@ -55,6 +56,7 @@ async function main(): Promise<void> {
   registerParking(); // module 19: templates, export provider, purge handler, queue `parking`, module 08 unit guard, module 09 hook
   registerStaff(); // module 20: templates, export provider, purge handler, queue `staff`, module 17 staff port, module 15 staff directory
   registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
+  registerGovernance(); // module 22: templates, export provider, purge handler, MINUTES approval type, module 16 VOTE target, queue `governance`
   await assertCatalogueComplete(); // every catalogue key has a row in every plan version (module 04)
   if (!usesRedis()) await startWorkers();
 

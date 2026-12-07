@@ -624,6 +624,7 @@ async function endCore(
       wasRoleManager: keys.includes('settings.roles.edit'),
     });
   await accessPorts().approvals.onMemberEnded(ctx, m.societyId, m.userId, tx);
+  await accessPorts().governance.onMemberEnded(m.societyId, m.userId, tx);
   await audit(
     ctx,
     {

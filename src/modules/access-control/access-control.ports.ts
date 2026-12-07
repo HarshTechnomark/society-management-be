@@ -64,6 +64,10 @@ export interface AccessPorts {
   approvals: {
     onMemberEnded(ctx: Ctx, societyId: number, userId: number, tx: Transaction): Promise<void>;
   };
+  /** Module 22 `governanceHooks.onMemberEnded` (removes the user from custom invitee lists of future meetings; keeps history). */
+  governance: {
+    onMemberEnded(societyId: number, userId: number, tx: Transaction): Promise<void>;
+  };
   /** Module 01 file service: stores an export and returns a short-lived download link. */
   files: {
     storeExport(
@@ -115,6 +119,7 @@ export const defaultAccessPorts: AccessPorts = {
     getUnitLabels: async () => ({}),
   },
   approvals: { onMemberEnded: noop },
+  governance: { onMemberEnded: noop },
   files: {
     storeExport: async (_ctx, input) => {
       const fileId = ++exportSeq;

@@ -77,7 +77,16 @@ export const LIFECYCLE_ACTIONS = [
 export type LifecycleAction = (typeof LIFECYCLE_ACTIONS)[number];
 
 /** BR-05-14 job tags. */
-export const JOB_TAGS = ['safety', 'payments', 'export', 'support', 'lifecycle', 'health', 'normal'] as const;
+export const JOB_TAGS = [
+  'safety',
+  'payments',
+  'export',
+  'support',
+  'lifecycle',
+  'health',
+  'governance',
+  'normal',
+] as const;
 export type JobTag = (typeof JOB_TAGS)[number];
 
 /** Route policy read by the society state guard (6.2.1). */

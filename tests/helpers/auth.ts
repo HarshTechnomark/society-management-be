@@ -69,6 +69,17 @@ export async function resetAll(): Promise<void> {
   await sequelize.query('SET FOREIGN_KEY_CHECKS = 0');
   // module 13: TRUNCATE (posted journals cannot be DELETEd: model hooks and triggers keep them immutable)
   await clearTables('TRUNCATE TABLE', [
+    // module 22 (TRUNCATE: self references; the delete triggers of poll_votes / election_votes do not fire on TRUNCATE)
+    'election_candidates',
+    'election_votes',
+    'elections',
+    'resolutions',
+    'poll_votes',
+    'poll_options',
+    'polls',
+    'agenda_items',
+    'meeting_attendees',
+    'meetings',
     // module 21 (TRUNCATE: self references and cross FKs; society_staff.vendorId references vendors)
     'utility_readings',
     'work_orders',

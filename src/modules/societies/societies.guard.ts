@@ -51,10 +51,13 @@ export function societyStateGuard(input: {
   return null;
 }
 
-/** BR-05-14: which tagged society jobs run in each status. */
+/**
+ * BR-05-14: which tagged society jobs run in each status. `governance` (module 22 BR-22-84): the jobs that open and close polls and advance
+ * elections run while ACTIVE, PAST_DUE and SUSPENDED so that a vote window never stays open; not when CLOSED.
+ */
 export function isJobAllowed(status: SocietyStatus | string, jobTag: JobTag): boolean {
   if (status === 'SUSPENDED')
-    return ['safety', 'payments', 'export', 'support', 'lifecycle', 'health'].includes(jobTag);
+    return ['safety', 'payments', 'export', 'support', 'lifecycle', 'health', 'governance'].includes(jobTag);
   if (status === 'CLOSED') return ['export', 'lifecycle', 'payments'].includes(jobTag);
   return true;
 }
