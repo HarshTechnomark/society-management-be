@@ -178,6 +178,9 @@ import { SocietyRule } from './society-rule.model';
 import { RuleViolation } from './rule-violation.model';
 import { CertificateRequest } from './certificate-request.model';
 import { DocumentJob } from './document-job.model';
+import { SavedReport } from './saved-report.model';
+import { ScheduledReport } from './scheduled-report.model';
+import { KpiSnapshot } from './kpi-snapshot.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -372,6 +375,9 @@ const models = {
   RuleViolation,
   CertificateRequest,
   DocumentJob,
+  SavedReport,
+  ScheduledReport,
+  KpiSnapshot,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -927,6 +933,15 @@ CertificateRequest.belongsTo(Resident, { as: 'requester', foreignKey: 'requester
 CertificateRequest.belongsTo(Invoice, { as: 'feeInvoice', foreignKey: 'feeInvoiceId' });
 CertificateRequest.belongsTo(ShareCertificate, { as: 'shareCertificate', foreignKey: 'shareCertificateId' });
 
+// module 24 (section 7)
+SavedReport.belongsTo(Society, { foreignKey: 'societyId' });
+SavedReport.belongsTo(User, { as: 'owner', foreignKey: 'ownerUserId' });
+SavedReport.hasMany(ScheduledReport, { as: 'schedules', foreignKey: 'savedReportId' });
+ScheduledReport.belongsTo(Society, { foreignKey: 'societyId' });
+ScheduledReport.belongsTo(User, { as: 'owner', foreignKey: 'ownerUserId' });
+ScheduledReport.belongsTo(SavedReport, { as: 'savedReport', foreignKey: 'savedReportId' });
+KpiSnapshot.belongsTo(Society, { foreignKey: 'societyId' });
+
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
 export {
@@ -1108,6 +1123,9 @@ export {
   RuleViolation,
   CertificateRequest,
   DocumentJob,
+  SavedReport,
+  ScheduledReport,
+  KpiSnapshot,
 };
 
 export async function closeDb(): Promise<void> {

@@ -42,7 +42,14 @@ function def(
     category: 'GOVERNANCE',
     deliveryClass,
     defaultChannels,
-    allowedChannels: [...new Set<Channel>([...defaultChannels, 'IN_APP'])],
+    // module 16 section 10.2: SAFETY and TRANSACTIONAL keys also allow SMS as a fallback channel
+    allowedChannels: [
+      ...new Set<Channel>([
+        ...defaultChannels,
+        'IN_APP',
+        ...(deliveryClass === 'SAFETY' || deliveryClass === 'TRANSACTIONAL' ? (['SMS'] as const) : []),
+      ]),
+    ],
     variables: { ...vars, link },
     sample: { ...sample, link: '/me/meetings/1' },
     countsTowardLimit: deliveryClass === 'STANDARD',

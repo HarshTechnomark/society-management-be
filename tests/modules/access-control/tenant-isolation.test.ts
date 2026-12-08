@@ -973,6 +973,25 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'GET /compliance/occurrences/:id',
       'POST /compliance/occurrences/:id/complete',
       'POST /compliance/occurrences/:id/not-applicable',
+      // 24.1 KPI_NOT_FOUND for an unknown key; trends read only the caller's society (reports.dashboard.test.ts)
+      'GET /dashboards/kpis/:kpiKey/trend',
+      // 24.2 REPORT_NOT_FOUND; the runner reads only ctx.society (reports.runner.test.ts)
+      'GET /reports/:reportKey',
+      'GET /reports/:reportKey/run',
+      // 24.4 NOT_FOUND for another society's job / saved report / schedule (reports.exports.test.ts, reports.saved.test.ts, reports.schedules.test.ts)
+      'POST /reports/:reportKey/export',
+      'GET /reports/exports/:jobId',
+      'GET /reports/exports/:jobId/download-url',
+      'POST /reports/exports/:jobId/cancel',
+      'GET /reports/saved/:id',
+      'PATCH /reports/saved/:id',
+      'DELETE /reports/saved/:id',
+      'GET /reports/schedules/:id',
+      'PATCH /reports/schedules/:id',
+      'DELETE /reports/schedules/:id',
+      'POST /reports/schedules/:id/pause',
+      'POST /reports/schedules/:id/resume',
+      'POST /reports/schedules/:id/run-now',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

@@ -1,18 +1,23 @@
-import { ChargeHead, Invoice, InvoiceLine, Society, Unit, sequelize } from '../src/models';
+import type { Transaction } from 'sequelize';
+import { ChargeHead, Invoice, InvoiceLine, JournalEntry, Society, Unit, sequelize } from '../src/models';
 import { istDate, now } from '../src/lib/clock';
 import { addDaysYmd } from '../src/modules/billing/billing.calc.period';
 import { renderPdfFor } from '../src/modules/billing/billing.pdf.service';
 import { unitLedger } from '../src/modules/billing/billing.ledger.service';
+import { billingPorts } from '../src/modules/billing/billing.ports';
+import { debitDocumentJournal } from '../src/modules/billing/billing.invoices.shared';
 import { residents } from '../src/modules/residents/residents.public';
 import { financialYearOf } from '../src/utils/numberSequences';
-import { systemCtx } from '../src/types/context';
+import { systemCtx, type Ctx } from '../src/types/context';
 
 /**
  * Module 11.5 demo seed (not run in production): one overdue invoice of 12,500 rupees in Sky Heights CHS, 120 days old, so the
  * defaulter list and the dues dashboard have a row. It is written straight into the tables (an ad-hoc invoice with the
- * number `INV/<year>/DEMO-OVERDUE`, one maintenance line, one ledger debit; no journal, no run). Idempotent by the invoice number.
+ * number `INV/<year>/DEMO-OVERDUE`, one maintenance line, one ledger debit and the module 13 journal Dr 1300 / Cr the head's account,
+ * posted through the module 11 journal port exactly as `issueAdHoc` does; no run). Idempotent by the invoice number.
  * The bill PDF is rendered in the seed with the `billing:render-pdf` function; an existing invoice whose PDF is still PENDING
- * (seeded before this step existed) is rendered on the next run.
+ * (seeded before this step existed) is rendered on the next run. An existing invoice without its journal (seeded before the journal step,
+ * which left module 24 checks R2/R3 off by 12,500 rupees) gets the journal once on the next run.
  */
 export interface BillingDuesSeedReport {
   created: string[];
@@ -33,9 +38,24 @@ export async function seedBillingDues(): Promise<BillingDuesSeedReport> {
     where: { societyId, invoiceNo },
     attributes: ['id', 'pdfStatus'],
   });
+  const seedCtx: Ctx = {
+    ...systemCtx('seed'),
+    society: {
+      id: societyId,
+      name: society.name,
+      status: society.status,
+      timezone: 'Asia/Kolkata',
+      planKey: '',
+    },
+  };
   if (existing) {
+    const done: string[] = [];
+    const journal = await backfillJournal(seedCtx, Number(existing.id));
+    if (journal === 'POSTED') done.push('sky-heights journal');
+    if (journal === 'LOCKED') report.skipped.push('sky-heights journal (period locked)');
     if (existing.pdfStatus === 'PENDING' && (await renderPdfFor('invoice', Number(existing.id))) === 'READY')
-      report.created.push('sky-heights PDF');
+      done.push('sky-heights PDF');
+    if (done.length) report.created.push(...done);
     else report.skipped.push('sky-heights');
     return report;
   }
@@ -139,16 +159,7 @@ export async function seedBillingDues(): Promise<BillingDuesSeedReport> {
         { transaction: t },
       );
       await unitLedger.post(
-        {
-          ...systemCtx('seed'),
-          society: {
-            id: societyId,
-            name: society.name,
-            status: society.status,
-            timezone: 'Asia/Kolkata',
-            planKey: '',
-          },
-        },
+        seedCtx,
         {
           unitId: Number(f.id),
           entryType: 'INVOICE',
@@ -161,6 +172,7 @@ export async function seedBillingDues(): Promise<BillingDuesSeedReport> {
         },
         t,
       );
+      await postInvoiceJournal(seedCtx, inv, t);
       return inv.id!;
     });
     await renderPdfFor('invoice', invoiceId);
@@ -169,4 +181,54 @@ export async function seedBillingDues(): Promise<BillingDuesSeedReport> {
   }
   report.skipped.push('sky-heights (no flat with an owner: run the module 09 seed first)');
   return report;
+}
+
+/** The journal `issueAdHoc` posts for an invoice (module 13 is idempotent on `(refType, refId)` with the same lines). */
+async function postInvoiceJournal(ctx: Ctx, inv: Invoice, t: Transaction): Promise<void> {
+  const lines = await InvoiceLine.findAll({
+    where: { invoiceId: inv.id! },
+    attributes: ['lineKind', 'amountPaise', 'ledgerAccountCode'],
+    order: [['lineNo', 'ASC']],
+    transaction: t,
+  });
+  await billingPorts().journal.post(
+    ctx as never,
+    {
+      date: inv.invoiceDate,
+      voucherType: 'INVOICE',
+      refType: 'invoice',
+      refId: Number(inv.id),
+      narration: `Invoice ${inv.invoiceNo} ${inv.unitLabel}`,
+      lines: debitDocumentJournal(
+        Number(inv.unitId),
+        Number(inv.totalPaise),
+        lines.map(l => ({
+          lineKind: l.lineKind,
+          amountPaise: Number(l.amountPaise),
+          ledgerAccountCode: l.ledgerAccountCode,
+        })),
+      ),
+    },
+    t,
+  );
+}
+
+/**
+ * A demo invoice seeded before the journal step has a ledger debit but no posted journal: post it once. `null` when the journal is
+ * already there (or nothing was stored: the module 11 placeholder port of tests without module 13).
+ */
+async function backfillJournal(ctx: Ctx, invoiceId: number): Promise<'POSTED' | 'LOCKED' | null> {
+  const societyId = ctx.society!.id;
+  const posted = await JournalEntry.count({
+    where: { societyId, refType: 'invoice', refId: String(invoiceId), status: 'POSTED' },
+  });
+  if (posted) return null;
+  const inv = await Invoice.findByPk(invoiceId);
+  if (!inv || inv.status === 'CANCELLED') return null;
+  if (await billingPorts().journal.isDateLocked(societyId, inv.invoiceDate)) return 'LOCKED';
+  await sequelize.transaction(t => postInvoiceJournal(ctx, inv, t));
+  const after = await JournalEntry.count({
+    where: { societyId, refType: 'invoice', refId: String(invoiceId), status: 'POSTED' },
+  });
+  return after ? 'POSTED' : null;
 }

@@ -12,6 +12,8 @@ import { registerPlatformOps } from './modules/platform-ops/platform-ops.public'
 import { registerSocietySetup } from './modules/society-setup/society-setup.public';
 import { wireApprovalsPorts } from './modules/approvals/approvals.wire';
 import { wireDocumentsPorts } from './modules/documents/documents.wire';
+import { wireReportsPorts } from './modules/reports/reports.wire';
+import { registerReports } from './modules/reports/reports.public';
 import { registerResidents } from './modules/residents/residents.public';
 import { registerCommittee } from './modules/committee/committee.public';
 import { registerAccounts } from './modules/accounts/accounts.public';
@@ -46,6 +48,7 @@ async function main(): Promise<void> {
   registerSocietySetup();
   wireApprovalsPorts(); // module 14: real approvals engine behind every placeholder port, before the modules register their types
   wireDocumentsPorts(); // module 23: real documents / registers / rule book / compliance behind the module 03, 09, 19, 21 and 22 ports
+  wireReportsPorts(); // module 24: real reportsCache.touch behind the module 09, 11, 12, 13, 15, 17-21 ports and the 16 / 23 audit hook
   registerResidents();
   registerCommittee();
   registerAccounts(); // before registerBilling(): installs the real journal behind the module 11 and 12 ports
@@ -61,6 +64,7 @@ async function main(): Promise<void> {
   registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
   registerGovernance(); // module 22: templates, export provider, purge handler, MINUTES approval type, module 16 VOTE target, queue `governance`
   registerDocuments(); // module 23: templates, export provider, purge + retention handlers, 3 approval types, queue `documents`
+  registerReports(); // module 24: queue `reports`, export provider, purge handler, limit.scheduled_reports usage provider
   await assertCatalogueComplete(); // every catalogue key has a row in every plan version (module 04)
   if (!usesRedis()) await startWorkers();
 

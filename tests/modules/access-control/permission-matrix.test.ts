@@ -51,6 +51,8 @@ describe('route registry (T03-43, section 13)', () => {
     // module 16 adds the platform bell (16.2); 16.4 adds the template and delivery routes
     const m16 =
       /^\/platform\/(notifications(\/unread-count|\/read-all|\/:id\/read)?|notification-templates(\/:id(\/preview)?)?|notification-deliveries)$/;
+    // module 24 adds the platform KPI trend (8.10)
+    const m24 = /^\/platform\/kpis\/trend$/;
     expect(
       routes.filter(
         r =>
@@ -58,7 +60,8 @@ describe('route registry (T03-43, section 13)', () => {
           !m04.test(r.path) &&
           !m06.test(r.path) &&
           !m07.test(r.path) &&
-          !m16.test(r.path),
+          !m16.test(r.path) &&
+          !m24.test(r.path),
       ).length,
     ).toBe(15);
     expect(routes.filter(r => r.kind === 'platform' && m07.test(r.path)).length).toBe(53); // 12 of part 1 and 41 of part 2

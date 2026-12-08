@@ -26,6 +26,8 @@ import { seedSocietySetup } from '../seeders/society-setup';
 import { registerSocietySetup } from '../src/modules/society-setup/society-setup.public';
 import { wireApprovalsPorts } from '../src/modules/approvals/approvals.wire';
 import { wireDocumentsPorts } from '../src/modules/documents/documents.wire';
+import { wireReportsPorts } from '../src/modules/reports/reports.wire';
+import { registerReports } from '../src/modules/reports/reports.public';
 import { registerCommunication } from '../src/modules/communication/communication.public';
 import { registerHelpdesk } from '../src/modules/helpdesk/helpdesk.public';
 import { registerGate } from '../src/modules/gate/gate.public';
@@ -42,6 +44,7 @@ import { seedStaff } from '../seeders/staff';
 import { seedVendors } from '../seeders/vendors';
 import { seedGovernance } from '../seeders/governance';
 import { seedDocuments } from '../seeders/documents';
+import { seedReports } from '../seeders/reports';
 import { registerApprovals } from '../src/modules/approvals/approvals.public';
 import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
@@ -74,6 +77,7 @@ async function main(): Promise<void> {
   registerSocietySetup();
   wireApprovalsPorts(); // module 14: real approvals engine behind every placeholder port, before the modules register their types
   wireDocumentsPorts(); // module 23: real documents / registers / rule book / compliance behind the module 03, 09, 19, 21 and 22 ports
+  wireReportsPorts(); // module 24: real reportsCache.touch behind the module 09, 11, 12, 13, 15, 17-21 ports and the 16 / 23 audit hook
   registerResidents();
   registerCommittee();
   registerAccounts();
@@ -89,6 +93,7 @@ async function main(): Promise<void> {
   registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
   registerGovernance(); // module 22: templates, export provider, purge handler, MINUTES approval type, module 16 VOTE target, queue `governance`
   registerDocuments(); // module 23: templates, export provider, purge + retention handlers, 3 approval types, queue `documents`
+  registerReports(); // module 24: queue `reports`, export provider, purge handler, limit.scheduled_reports usage provider
   const cat = await seedSubscriptionCatalogue();
   out(
     `subscriptions-catalogue: plans created ${cat.plansCreated}, entitlement rows added ${cat.rowsAdded}, add-ons created ${cat.addonsCreated}`,
@@ -197,6 +202,9 @@ async function main(): Promise<void> {
     // module 23: section 16 demo documents, registers, certificates, rules, compliance (parts fill the seeders)
     const dc = await seedDocuments();
     out(`documents: created ${dc.created.join('; ') || 'none'}, skipped ${dc.skipped.join('; ') || 'none'}`);
+    // module 24: section 16 demo KPI snapshots, saved reports, a schedule and risk scores (parts fill the seeders)
+    const rp = await seedReports();
+    out(`reports: created ${rp.created.join('; ') || 'none'}, skipped ${rp.skipped.join('; ') || 'none'}`);
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

@@ -22,6 +22,7 @@ export interface RegisterQuery {
   method?: string[];
   status?: string[];
   unitId?: number;
+  /** Accepted for callers; no column of the register is masked (names never are, BR-24-14; no phone or e-mail is returned). */
   piiClass?: 'masked' | 'unmasked';
   page: number;
   limit: number;
@@ -166,15 +167,6 @@ const monthsBetween = (from: string, to: string): string[] => {
   return out;
 };
 
-/** `R*** S****`: the first letter of each word followed by asterisks (8.27). */
-export const maskName = (name: string): string =>
-  name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(w => `${[...w][0]}${'*'.repeat(Math.max(3, [...w].length - 1))}`)
-    .join(' ');
-
 const REGISTER_SORT = {
   paymentDate: 'p.paymentDate',
   amountPaise: 'p.amountPaise',
@@ -261,14 +253,14 @@ export const paymentsReports = {
       rep,
       opts,
     );
-    const unmasked = q.piiClass === 'unmasked';
+    // BR-24-14: names are never masked (only phone and e-mail columns are); the register returns neither
     return {
       rows: rows.map(r => ({
         id: n(r.id),
         receiptNo: (r.receiptNo as string | null) ?? null,
         paymentDate: r.paymentDate as string,
         unitLabel: r.unitLabel as string,
-        payerName: unmasked ? (r.payerName as string) : maskName(String(r.payerName ?? '')),
+        payerName: (r.payerName as string | null) ?? '',
         method: r.method as string,
         status: r.status as string,
         referenceNo: (r.referenceNo as string | null) ?? null,

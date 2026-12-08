@@ -25,6 +25,8 @@ function def(
 ): TemplateDefinition {
   const deliveryClass = o.deliveryClass ?? 'STANDARD';
   const allowed = new Set<Channel>([...defaultChannels, 'IN_APP', ...(o.extraChannels ?? [])]);
+  // Module 16 section 10.2: SAFETY and TRANSACTIONAL keys also allow SMS as a fallback channel
+  if (deliveryClass === 'SAFETY' || deliveryClass === 'TRANSACTIONAL') allowed.add('SMS');
   return {
     key,
     scope: 'SOCIETY',

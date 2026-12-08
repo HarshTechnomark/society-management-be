@@ -1,6 +1,9 @@
 import { Op } from 'sequelize';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { AuditLog, Invoice, closeDb } from '../../../src/models';
+import { AuditLog, Invoice, JournalEntry, closeDb, sequelize } from '../../../src/models';
+import { setBillingPorts } from '../../../src/modules/billing/billing.ports';
+import { ensureBooks } from '../../../src/modules/accounts/accounts.chart';
+import { useRealJournal } from '../../helpers/accounts';
 import { setNow } from '../../../src/lib/clock';
 import { drainQueues } from '../../../src/lib/queue';
 import { placeholderFiles } from '../../../src/modules/societies/societies.ports';
@@ -260,5 +263,44 @@ describe('demo seed (seeders/billing-dues.ts)', () => {
     expect(d.body.data.items).toHaveLength(1);
     expect(d.body.data.items[0]).toMatchObject({ overduePaise: 1_250_000, daysOverdue: 105 });
     expect((await w.c('get', '/billing/summary')).body.data.overdueFlats).toBe(1);
+  });
+
+  it('posts the invoice journal like issueAdHoc (Dr 1300) and adds a missing one once on an existing database (R2/R3)', async () => {
+    const w = await duesWorld(3);
+    await w.society.update({ slug: 'sky-heights' });
+    const sid = w.society.id!;
+    await sequelize.transaction(t => ensureBooks(t, sid));
+    useRealJournal();
+    try {
+      expect((await seedBillingDues()).created).toHaveLength(1);
+      const inv = (await Invoice.findOne({
+        where: { societyId: sid, invoiceNo: { [Op.like]: '%DEMO-OVERDUE' } },
+      }))!;
+      const journals = () =>
+        JournalEntry.findAll({
+          where: { societyId: sid, refType: 'invoice', refId: String(inv.id), status: 'POSTED' },
+        });
+      expect(await journals()).toHaveLength(1);
+      const [lines] = (await sequelize.query(
+        `SELECT a.code, l.debitPaise AS dr, l.creditPaise AS cr FROM journal_lines l
+           JOIN ledger_accounts a ON a.id = l.ledgerAccountId WHERE l.journalEntryId = ${Number((await journals())[0]!.id)}
+          ORDER BY l.lineNo`,
+      )) as [{ code: string; dr: number; cr: number }[], unknown];
+      expect(lines[0]).toMatchObject({ code: '1300', dr: 1_250_000, cr: 0 });
+      expect(lines.reduce((a, l) => a + Number(l.cr), 0)).toBe(1_250_000);
+      expect(await seedBillingDues()).toEqual({ created: [], skipped: ['sky-heights'] });
+
+      // a database seeded before the journal step: the invoice and its ledger debit exist, the journal does not
+      await sequelize.query(
+        `UPDATE journal_entries SET status = 'CANCELLED' WHERE societyId = ${sid} AND refType = 'invoice' AND refId = '${inv.id}'`,
+      );
+      expect(await journals()).toHaveLength(0);
+      expect(await seedBillingDues()).toEqual({ created: ['sky-heights journal'], skipped: [] });
+      expect(await journals()).toHaveLength(1);
+      expect(await seedBillingDues()).toEqual({ created: [], skipped: ['sky-heights'] });
+      expect(await journals()).toHaveLength(1);
+    } finally {
+      setBillingPorts();
+    }
   });
 });

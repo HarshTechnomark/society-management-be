@@ -78,6 +78,27 @@ export const bookings = {
     for (const r of rows) out[r.status] = Number(r.count);
     return out;
   },
+  /**
+   * Module 24 `ops.amenity_utilisation` (additive, part 24.3): `countByStatus` split per amenity (`amenityId` → every status, 0 when none);
+   * amenities with no booking in the range are absent.
+   */
+  async countByStatusPerAmenity(
+    societyId: number,
+    from: string,
+    to: string,
+  ): Promise<Record<number, Record<BookingStatus, number>>> {
+    const rows = (await Booking.count({
+      where: { societyId, localDate: { [Op.between]: [from, to] } },
+      group: ['amenityId', 'status'],
+    })) as unknown as { amenityId: number; status: BookingStatus; count: number }[];
+    const out: Record<number, Record<BookingStatus, number>> = {};
+    for (const r of rows) {
+      const id = Number(r.amenityId);
+      out[id] ??= Object.fromEntries(BOOKING_STATUSES.map(s => [s, 0])) as Record<BookingStatus, number>;
+      out[id][r.status] = Number(r.count);
+    }
+    return out;
+  },
   /** Module 27 guard console (8.21): today's bookings (society local) or overlapping now, CONFIRMED / CHECKED_IN / COMPLETED / NO_SHOW. */
   async todayForGate(societyId: number): Promise<GateBookingDto[]> {
     const at = now();

@@ -459,7 +459,7 @@ const SOCIETY_MATRIX: [string, Cell[]][] = [
   ['documents.certificates', ['All', 'All', 'VA', 'V', 'VC', '', '', '', 'V']],
   ['community.posts', ['All', 'All', 'V', 'V', 'All', '', '', '', '']],
   ['community.events', ['All', 'All', 'V', 'VCE', 'All', '', 'V', '', '']],
-  ['reports.reports', ['All', 'All', 'All', 'V', 'V', 'All', 'V', 'V', 'All']],
+  ['reports.reports', ['All', 'All', 'All', 'V', 'VX', 'All', 'V', 'V', 'All']], // module 24: Society Admin V X as in ROLES_AND_PERMISSIONS.md 3.3
   ['settings.society', ['All', 'VE', 'V', 'V', 'All', '', 'V', '', 'V']],
   ['settings.members', ['All', 'VCE', 'V', 'V', 'All', '', 'V', 'V', 'V']],
   ['settings.roles', ['All', 'V', 'V', '', 'VCE', '', '', '', '']],

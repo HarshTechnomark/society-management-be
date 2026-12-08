@@ -11,12 +11,7 @@ import { drainQueues } from '../../../src/lib/queue';
 import { settleInput } from '../../../src/modules/payments/payments.settle';
 import { moneyTx } from '../../../src/modules/payments/payments.shared';
 import { reversePaymentCore } from '../../../src/modules/payments/payments.reverse.core';
-import {
-  ReadTimeoutError,
-  maskName,
-  paymentsReports,
-  readRows,
-} from '../../../src/modules/payments/payments.reports';
+import { ReadTimeoutError, paymentsReports, readRows } from '../../../src/modules/payments/payments.reports';
 import { payments } from '../../../src/modules/payments/payments.public';
 import { ReadTimeoutError as BillingReadTimeoutError } from '../../../src/modules/billing/billing.public';
 import { mkInvoice, offline, paymentsWorld, resetPayments, sysCtx } from '../../helpers/payments';
@@ -140,13 +135,11 @@ describe('paymentsReports.register (8.27, T12-50)', () => {
     ...o,
   });
 
-  it('masks payer names by default (R*** S****), shows them when unmasked, and never returns phone or email', async () => {
+  it('never masks payer names (BR-24-14), whatever the PII class, and never returns phone or email', async () => {
     const { w } = await world();
     const m = await paymentsReports.register(w.society.id!, q(), opts);
     expect(m.total).toBe(4);
-    expect(m.rows.map(r => r.payerName)).toEqual(
-      ['R**** S*****', 'M**** I***', 'M**** I***', 'K**** P****'].map(x => x),
-    );
+    expect(m.rows.map(r => r.payerName)).toEqual(['Rohan Sharma', 'Meera Iyer', 'Meera Iyer', 'Kiran Patel']);
     const u = await paymentsReports.register(w.society.id!, q({ piiClass: 'unmasked' }), opts);
     expect(u.rows[0]!.payerName).toBe('Rohan Sharma');
     for (const row of [...m.rows, ...u.rows])
@@ -166,7 +159,6 @@ describe('paymentsReports.register (8.27, T12-50)', () => {
         'toInvoicesPaise',
         'unitLabel',
       ]);
-    expect(maskName('Rohan Sharma')).toBe('R**** S*****');
   });
 
   it('filters, sorts, pages and totals', async () => {

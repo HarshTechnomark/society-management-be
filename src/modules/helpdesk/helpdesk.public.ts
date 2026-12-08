@@ -3,7 +3,7 @@
  * assignment, merge, upvote and comment core is real; functions marked "part" throw `501 NOT_IMPLEMENTED_IN_FOUNDATION` until their part fills the body
  * (see README). Other modules reach tickets only through this file.
  */
-import { Op } from 'sequelize';
+import { Op, QueryTypes } from 'sequelize';
 import { Ticket, TicketAssignment, sequelize } from '../../models';
 import { audit } from '../../utils/audit';
 import { registerQueue } from '../../lib/queue';
@@ -204,6 +204,20 @@ export const helpdeskReports = {
       Ticket.count({ where: { ...open, kind: 'BUILDING' } }),
     ]);
     return { open: o, p1, unassigned, breached, buildingOpen };
+  },
+  /**
+   * Module 24 (BR-24-39 per-building `issues.open` snapshots, added by part 24.1): open tickets per building id. A personal ticket counts
+   * for its unit's building, a building issue for `affectedBuildingId`; tickets with neither (society-wide issues) are left out.
+   */
+  openByBuilding: async (societyId: number): Promise<Map<number, number>> => {
+    const rows = await sequelize.query<{ buildingId: number | string | null; n: number | string }>(
+      `SELECT COALESCE(t.affectedBuildingId, u.buildingId) AS buildingId, COUNT(*) AS n
+         FROM tickets t LEFT JOIN units u ON u.id = t.unitId AND u.societyId = t.societyId
+        WHERE t.societyId = :societyId AND t.status IN (:open)
+        GROUP BY COALESCE(t.affectedBuildingId, u.buildingId)`,
+      { replacements: { societyId, open: [...NON_TERMINAL] }, type: QueryTypes.SELECT },
+    );
+    return new Map(rows.filter(r => r.buildingId !== null).map(r => [Number(r.buildingId), Number(r.n)]));
   },
   monthly: reportFunctions.monthly,
   recurring: reportFunctions.recurring,

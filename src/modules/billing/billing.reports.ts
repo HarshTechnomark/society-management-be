@@ -326,4 +326,10 @@ export const billingReports = {
     }
     return { rows, total: rows.length };
   },
+
+  /** Owner name per flat on a date (the same owner party as the dues reports), for flats with no open invoice. Missing flats have none. */
+  async ownerNames(societyId: number, unitIds: number[], date: string): Promise<Map<number, string>> {
+    const owners = await ownerPartiesOf(societyId, unitIds, date);
+    return new Map([...owners].map(([unitId, o]) => [unitId, o.name]));
+  },
 };

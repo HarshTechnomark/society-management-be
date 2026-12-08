@@ -56,6 +56,11 @@ const schema = z.object({
     .string()
     .refine(v => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes in base64')
     .optional(),
+  // module 24 (reports, section 16): optional read replica for report runs and exports (BR-24-37); export file life; reader deadlines
+  DB_REPLICA_URL: z.string().url().optional(),
+  REPORTS_EXPORT_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  REPORTS_INTERACTIVE_TIMEOUT_MS: z.coerce.number().int().min(2000).max(30000).default(10000),
+  REPORTS_JOB_TIMEOUT_MS: z.coerce.number().int().min(10000).max(600000).default(120000),
   STATUS_PAGE_ORIGIN: z.string().url().optional(),
   AUDIT_ARCHIVE_PREFIX: z.string().min(1).default('platform/audit-archive'),
   COOKIE_SECURE: z
