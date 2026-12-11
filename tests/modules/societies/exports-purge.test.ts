@@ -300,6 +300,7 @@ describe('society data export (8.24, 6.6, BR-05-22 to BR-05-24)', () => {
     // number_sequences: platform numbering (society 0 series for module 06), internal and not society data;
     // module 16 notification_templates, notification_preferences and push_subscriptions are platform or user level, have no societyId
     // and so never reach this list (communication.exports.ts)
+    // module 25 resident_preferences is user level (no societyId): no export provider, removed by residentApp.onUserAnonymised
     const exempt = new Set([
       'audit_logs',
       'idempotency_keys',

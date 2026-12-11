@@ -6,6 +6,7 @@ import { lifecycleColumns, makeSociety, platformLogin, platformUser, as } from '
 import { invalidateSociety } from '../../../src/modules/access-control/access-control.public';
 import { notify } from '../../../src/modules/communication/communication.core';
 import { NOTIFY } from '../../../src/modules/communication/communication.constants';
+import '../../../src/modules/parking/parking.public'; // registers the parking templates (app of a deep link)
 
 afterAll(async () => {
   await closeDb();
@@ -108,6 +109,33 @@ describe('T16-2 notification bell (8.20, 8.21)', () => {
     expect(r.status).toBe(200);
     expect((await w.a1.c('post', '/notifications/read-all', {})).status).toBe(200);
   }, 180_000);
+});
+
+describe('module 25: the app of a deep link', () => {
+  it('admin and guard template keys carry app ADMIN / GATE; resident and legacy keys carry null', async () => {
+    await InboxItem.destroy({ where: {} });
+    const plain = await item(w.a1.userId);
+    const admin = await item(w.a1.userId, {
+      templateKey: 'parking.violation_escalated',
+      deepLink: '/parking/violations/1',
+    });
+    const guard = await item(w.a1.userId, {
+      templateKey: 'parking.violation_unidentified',
+      deepLink: '/gate/parking/violations',
+    });
+    const resident = await item(w.a1.userId, {
+      templateKey: 'parking.violation_update',
+      deepLink: '/me/parking',
+    });
+    const list = (await w.a1.c('get', '/notifications')).body.data as { id: number; app: string | null }[];
+    const appOf = (id: number) => list.find(x => x.id === id)!.app;
+    expect([appOf(plain.id), appOf(admin.id), appOf(guard.id), appOf(resident.id)]).toEqual([
+      null,
+      'ADMIN',
+      'GATE',
+      null,
+    ]);
+  });
 });
 
 describe('T16-2 platform bell (8.22)', () => {

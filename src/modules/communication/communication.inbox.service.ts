@@ -5,6 +5,8 @@ import { emitToUser } from '../../lib/realtime';
 import type { Ctx } from '../../types/context';
 import { NotFoundError } from '../../utils/errors';
 import { ERR, RT } from './communication.constants';
+import { metaFor } from './communication.registry';
+import type { NotificationAudience } from './communication.types';
 
 /**
  * Bell routes (8.20 to 8.22): the caller's own inbox items. The society bell shows `USER` items and the `SOCIETY` items of the active society
@@ -37,6 +39,8 @@ export interface NotificationDto {
   title: string;
   body: string;
   deepLink: string | null;
+  /** The app `deepLink` belongs to when it is not the resident app (`ADMIN`, `GATE`, `WORK`); null: resident or app-neutral. */
+  app: NotificationAudience | null;
   readAt: string | null;
   createdAt: string;
 }
@@ -48,6 +52,7 @@ const dto = (r: InboxItem): NotificationDto => ({
   title: r.title,
   body: r.body,
   deepLink: r.deepLink,
+  app: metaFor(r.templateKey)?.audience ?? null,
   readAt: r.readAt ? r.readAt.toISOString() : null,
   createdAt: r.createdAt.toISOString(),
 });

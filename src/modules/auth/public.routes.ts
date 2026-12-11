@@ -49,6 +49,7 @@ export const PUBLIC_ROUTES: Rule[] = [
   { method: 'GET', path: '/gate/shift/guards' }, // module 17 (17.1): device cookie only (8.4.1)
   { method: 'POST', path: '/gate/shift/login' }, // module 17 (17.1): device cookie + PIN (8.4.3)
   { method: 'GET', path: /^\/public\/certificates\/[^/]+\/verify$/ }, // module 23 (23.2): QR verification, rate limited (BR-23-25)
+  { method: 'GET', path: /^\/public\/passes\/[^/]{1,400}$/ }, // module 25: guest pass page of the share link, rate limited
   { method: 'POST', path: /^\/webhooks\// },
 ];
 

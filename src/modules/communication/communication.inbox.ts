@@ -3,6 +3,7 @@ import type { Transaction } from 'sequelize';
 import { InboxItem } from '../../models';
 import { emitToUser } from '../../lib/realtime';
 import { RT, type TemplateScope } from './communication.constants';
+import type { NotificationAudience } from './communication.types';
 
 /** Inbox items (7.5): unread counts by scope, mark read, realtime `notification.created` / `notification.read` (9.3). */
 export interface ScopeFilter {
@@ -62,6 +63,7 @@ export function emitCreated(
     createdAt: Date;
   },
   unread: number,
+  app: NotificationAudience | null = null,
 ): void {
   emitToUser(userId, RT.notificationCreated, {
     id: item.id,
@@ -69,6 +71,7 @@ export function emitCreated(
     body: item.body.slice(0, 140),
     tone: item.tone,
     deepLink: item.deepLink,
+    app,
     category: item.category,
     createdAt: item.createdAt.toISOString(),
     unreadCount: unread,

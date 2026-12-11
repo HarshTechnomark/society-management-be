@@ -82,6 +82,7 @@ import { gateKeyRoutes } from './modules/gate/gate.keys.routes';
 import { gateDeliveryRoutes } from './modules/gate/gate.gatedeliveries.routes';
 import { gateBootstrapRoutes } from './modules/gate/gate.bootstrap.routes';
 import { reportsRoutes } from './modules/reports/reports.routes';
+import { residentRoutes } from './modules/resident/resident.routes';
 import { amenitiesCatalogueRoutes } from './modules/amenities/amenities.catalogue.routes';
 import { requestMetrics } from './modules/platform-ops/platform-ops.metrics';
 import { platformIpAllowlist } from './modules/platform-ops/platform-ops.ip-allowlist';
@@ -257,6 +258,7 @@ export function createApp(): Express {
   api.use(documentsRoutes); // module 23: /document-folders, /documents, /certificate-types, /certificate-requests, /public/certificates, /registers, /share-certificates, /rules, /rule-violations, /compliance, /me/society-documents, /me/certificate-*, /me/membership, /me/rule-book, /me/violations
   api.use(governanceRoutes); // module 22: /meetings, /resolutions, /action-items, /polls, /elections, /me/meetings, /me/action-items, /me/polls, /me/elections, /me/governance/home
   api.use(reportsRoutes); // module 24: /dashboards/today, /dashboards/kpis, /reports/* (catalogue, run, exports, saved, schedules, reconciliation), /platform/kpis/trend
+  api.use(residentRoutes); // module 25: /me/home, /me/app-config, /me/preferences, /me/units, /me/active-unit, /me/search, /me/data-export*
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 

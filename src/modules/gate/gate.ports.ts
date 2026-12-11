@@ -4,6 +4,7 @@ import type { Ctx } from '../../types/context';
 import { placeholderFiles } from '../societies/societies.ports';
 import { UnprocessableError } from '../../utils/errors';
 import { ERR, FILE_PURPOSE } from './gate.constants';
+import { appUrl } from '../auth/auth.apps';
 
 /**
  * What module 17 needs from modules not built yet: 01 (files), 19 (guest parking, unknown vehicles), 20 (staff blacklist hook and guard attendance),
@@ -95,7 +96,7 @@ export interface ReportsCachePort {
 
 // ------------------------------------------------------------------ module 25 resident app
 export interface ResidentAppPort {
-  /** The share link of a pass (8.10.3 `shareUrl`). Placeholder: `https://my.societyapp.in/p/<qrToken>`. */
+  /** The share link of a pass (8.10.3 `shareUrl`): `<RESIDENT_APP_URL or the my.* origin of APP_ORIGINS>/p/<qrToken>` (public page). */
   passShareUrl(qrToken: string): string;
 }
 
@@ -185,7 +186,11 @@ export const defaultGatePorts: GatePorts = {
   },
   vendors: { isVendorUser: async () => false },
   reportsCache: { touch: (societyId, area) => record('reports.touch', { societyId, area }) },
-  residentApp: { passShareUrl: token => `https://my.societyapp.in/p/${token}` },
+  // module 25: the public pass page of the resident app, same origin rule as modules 22/23 (read at call time)
+  residentApp: {
+    passShareUrl: token =>
+      `${(process.env.RESIDENT_APP_URL || appUrl('RESIDENT', '')).replace(/\/+$/, '')}/p/${encodeURIComponent(token)}`,
+  },
   gateConsole: {
     onDeviceRevoked: async (societyId, deviceId, t) =>
       record('gateConsole.onDeviceRevoked', { societyId, deviceId }, t),

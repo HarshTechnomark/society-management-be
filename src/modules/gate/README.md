@@ -51,7 +51,12 @@ the error (module 27's `gateEvents.apply` turns it into `REJECTED`).
   for RECURRING, group and SOCIETY host) → pass with `code`, `qrToken`, `shareUrl`; `resolvePass(societyId, { code | qrToken })` (BR-17-31 `PASS_INVALID`
   uniformly); `verifyPass(ctx, input)` (8.5.5, no side effects); `admitPass(ctx, site, input, t)` (8.5.6, BR-17-32, BR-17-58 offline conflicts) →
   `{ entry, pass } | Deferred`; `cancelPass(ctx, passId, { reason, version, admin }, t)`; `regenerateCode(ctx, passId, version, t)`; `passSecrets(pass)`
-  (decrypted code + QR token for the host).
+  (decrypted code + QR token for the host). `shareUrl` = `<RESIDENT_APP_URL, else the my.* origin of APP_ORIGINS>/p/<qrToken>` (module 25).
+- Public pass page (module 25): `GET /public/passes/:token` (no sign-in, `publicRoute()`, 30 per minute per IP, `Cache-Control: no-store`) →
+  `{ societyName, visitorName, passType, status (ACTIVE | USED | CANCELLED | EXPIRED; an ACTIVE pass past its expiry reads EXPIRED), validFrom,
+validUntil, startDate, endDate, daysOfWeek (day names | null), windowStart, windowEnd ('HH:MM' | null), validText, guestCount, code, qrToken }`;
+  `code` and `qrToken` are null unless ACTIVE. Forged, unknown, rotated (new code) tokens and CLOSED societies: `404 PASS_NOT_FOUND`; malformed
+  token: `400 VALIDATION_FAILED`. No ids, mobiles, flat or host name.
 - Blacklist (`gate.blacklist.core.ts`): `matchBlacklist(societyId, { mobile, vehicleNumber, name })` (BR-17-16, honours `visitor.blacklist_watchlist`),
   `checkBlock(...)` (8.15 `blacklist.check`), `recordHit(ctx, site, entryId, t)` (counter, audit `gate.blacklist.hit`, alert after commit), `addForStaff`,
   `lift` (8.15 for module 20). The admin CRUD routes are 17.3.
@@ -184,6 +189,12 @@ Spec 8.8, 8.9, 8.14, 9.1 (the jobs not owned by 17.1), 10; BR-17-38 to 45, 51, 5
 
 - `POST /me/sos`, `GET /me/sos`, `POST /me/sos/:id/cancel`, `POST /gate/sos`, `GET /gate/sos/active`, `POST /gate/sos/:id/acknowledge|responder-status|resolve`,
   `GET|POST /security/sos`, `GET /security/sos/:id`, `POST /security/sos/:id/acknowledge|resolve`.
+- Module 25 additions: `GET /me/sos/:id` (`resident.home.view`, no entitlement as every SOS route): one alert of the caller's flats (`ctx.unitIds`, or raised by
+  the caller from the app) with exactly the keys of a `GET /me/sos` item (`sosDto`); no 90-day window; another flat or society is `404 SOS_NOT_FOUND`.
+  `POST /me/sos`: Idempotency-Key optional (an SOS is never refused for a missing header; `idempotency()` runs after `validate` only when the header
+  is sent, spec 25 11.8): same key and body replays the first answer (`Idempotent-Replay: true`), same key with another body
+  `409 IDEMPOTENCY_KEY_REUSED`; without a key the route works as before. The open-SOS dedupe per flat (`200 duplicate: true`, BR-17-40) applies
+  either way. The route registry reports `idempotent: false` (key not required).
 - `POST /gate/incidents`, `GET|POST /security/incidents`, `GET|PATCH /security/incidents/:id`.
 - `GET|POST /security/access-cards`, `GET /security/access-cards/:id`, `POST …/:id/block|unblock|return|report-lost|cancel`, `GET /gate/access-cards/lookup`,
   `GET|POST /security/key-register`, `POST /security/key-register/:id/return|report-lost`, `GET /gate/keys`, `POST /gate/keys/issue`, `POST /gate/keys/:id/return`.

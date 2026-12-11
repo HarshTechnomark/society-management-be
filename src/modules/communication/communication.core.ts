@@ -415,7 +415,7 @@ async function finishPage(b: Batch, page: PageResult): Promise<void> {
   for (const { userId, item } of page.inbox) {
     if (!unread.has(userId))
       unread.set(userId, await unreadCount(userId, b.society ? { societyId: b.society.id } : {}));
-    emitCreated(userId, item, unread.get(userId)!);
+    emitCreated(userId, item, unread.get(userId)!, b.tpl.meta.audience);
     // the dev inbox (`GET /api/v1/dev/inbox`) shows the in-app message too: the fake adapters show SMS, WhatsApp, e-mail and push
     await recordInbox({
       channel: 'IN_APP',

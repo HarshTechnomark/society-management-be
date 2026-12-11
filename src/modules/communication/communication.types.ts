@@ -78,6 +78,8 @@ export interface ChannelTexts {
   emailText?: string;
 }
 
+export type NotificationAudience = 'ADMIN' | 'GATE' | 'WORK';
+
 /** Section 10.2 `TemplateDefinition`: what each module registers in code (`templates:sync` upserts it). */
 export interface TemplateDefinition {
   key: string;
@@ -92,6 +94,12 @@ export interface TemplateDefinition {
   allowEndedMembers?: boolean;
   sendWhenClosed?: boolean;
   deepLink?: string;
+  /**
+   * The app whose screen `deepLink` names, when it is not the resident app: `ADMIN` (office/committee), `GATE` (guard) or `WORK` (staff).
+   * One inbox serves every app of a user, so the client uses it to open the right app (module 25 bug: an admin parking link opened as
+   * an old resident path). Unset = a resident (or app-neutral) link.
+   */
+  audience?: NotificationAudience;
   text: { 'en-IN': ChannelTexts } & Partial<Record<string, ChannelTexts>>;
 }
 

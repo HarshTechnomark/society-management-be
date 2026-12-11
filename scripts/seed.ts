@@ -45,6 +45,7 @@ import { seedVendors } from '../seeders/vendors';
 import { seedGovernance } from '../seeders/governance';
 import { seedDocuments } from '../seeders/documents';
 import { seedReports } from '../seeders/reports';
+import { seedResidentApp } from '../seeders/resident';
 import { registerApprovals } from '../src/modules/approvals/approvals.public';
 import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
@@ -205,6 +206,11 @@ async function main(): Promise<void> {
     // module 24: section 16 demo KPI snapshots, saved reports, a schedule and risk scores (parts fill the seeders)
     const rp = await seedReports();
     out(`reports: created ${rp.created.join('; ') || 'none'}, skipped ${rp.skipped.join('; ') || 'none'}`);
+    // module 25: demo resident app preferences (language, text size, default flat per society)
+    const ra = await seedResidentApp();
+    out(
+      `resident app: preferences for ${ra.created.join(', ') || 'none'}, skipped ${ra.skipped.join(', ') || 'none'}`,
+    );
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

@@ -3,7 +3,8 @@ import { validate } from '../../middlewares/validate.middleware';
 import { idempotency } from '../../middlewares/idempotency.middleware';
 import { requireFeature } from '../../middlewares/entitlement.middleware';
 import { societyMiddleware } from '../../middlewares/society.middleware';
-import { requirePermission as can } from '../../middlewares/permission.middleware';
+import { requirePermission as can, publicRoute } from '../../middlewares/permission.middleware';
+import { rateLimit } from '../../middlewares/rateLimit.middleware';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { created, ok, okList } from '../../utils/response';
 import { routeMeta } from '../societies/societies.guard';
@@ -22,6 +23,7 @@ import {
   myVisitorPhotoUrl,
   regenerateMyPass,
 } from './gate.me.service';
+import { publicPass } from './gate.passes.core';
 
 /**
  * Resident routes of part 17.3 (8.1 resident table, 8.10, 8.7.4): `ctx.unitIds` only. Approve, deny and allow-handover stay open in a SUSPENDED society
@@ -36,6 +38,18 @@ const open = () => routeMeta({ suspended: 'allow' });
 const noSupport = () => routeMeta({ noSupportAccess: true });
 const h = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler => asyncHandler(fn);
 const v = (req: Request) => req.valid;
+
+// ---- public pass page (module 25 share link `/p/<qrToken>`): no sign-in, rate limited per IP, no-store
+r.get(
+  '/public/passes/:token',
+  publicRoute(),
+  rateLimit({ name: 'gate-public-pass', limit: 30, windowSeconds: 60, key: req => req.ip ?? null }),
+  validate({ params: s.publicPassParam }),
+  h(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return ok(res, await publicPass(v(req).params.token));
+  }),
+);
 
 // ---- visits
 r.get(

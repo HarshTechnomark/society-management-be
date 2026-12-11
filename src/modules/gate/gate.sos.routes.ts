@@ -1,4 +1,5 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { idempotency } from '../../middlewares/idempotency.middleware';
 import { validate } from '../../middlewares/validate.middleware';
 import { societyMiddleware } from '../../middlewares/society.middleware';
 import { requirePermission as can } from '../../middlewares/permission.middleware';
@@ -14,7 +15,7 @@ import { sosSchemas as s } from './gate.sos.validation';
 /**
  * Part 17.4 SOS routes (8.8). BR-17-38: never `requireFeature`; every write carries `routeMeta({ suspended: 'allow' })` (CLOSED is refused by the
  * module 05 state guard). Order: routeMeta, society, permission, [gateDevice], validate (no key → 403, no device → 401, as every part). Raise answers `201`, or `200` with `duplicate: true`
- * (BR-17-40).
+ * (BR-17-40). `POST /me/sos` also takes an optional `Idempotency-Key` (module 25 11.8): a replay answers the first response; the open-SOS dedupe per flat stays.
  */
 export const gateSosRoutes = Router();
 const r = gateSosRoutes;
@@ -23,6 +24,16 @@ const open = () => routeMeta({ suspended: 'allow' });
 const device = () => gateDevice();
 const h = (fn: (req: Request, res: Response) => Promise<unknown>): RequestHandler => asyncHandler(fn);
 const v = (req: Request) => req.valid as { params: any; query: any; body: any };
+
+/**
+ * `Idempotency-Key` optional on `POST /me/sos`: an SOS is never refused for a missing header (safety first; spec 17 does not mark the route Idem).
+ * With a key the standard `idempotency()` replays / refuses reuse; without one the open-SOS dedupe per flat (BR-17-40) still applies. Left untagged,
+ * so the route registry reports `idempotent: false` (the key is not required).
+ */
+const idemWhenKeyed = (): RequestHandler => {
+  const idem = idempotency();
+  return (req, res, next) => (req.get('idempotency-key') ? idem(req, res, next) : next());
+};
 
 const raised = (res: Response, data: Awaited<ReturnType<typeof svc.raise>>) =>
   ok(
@@ -39,6 +50,7 @@ r.post(
   society(),
   can(PERM.residentHome),
   validate({ body: s.meRaise }),
+  idemWhenKeyed(),
   h(async (req, res) => raised(res, await svc.raise(req.ctx, 'RESIDENT_APP', undefined, v(req).body))),
 );
 r.get(
@@ -50,6 +62,13 @@ r.get(
     const out = await svc.listMine(req.ctx, v(req).query);
     return okList(res, out.data, out.pagination);
   }),
+);
+r.get(
+  '/me/sos/:id',
+  society(),
+  can(PERM.residentHome),
+  validate({ params: s.idParam }),
+  h(async (req, res) => ok(res, await svc.getMine(req.ctx, v(req).params.id))),
 );
 r.post(
   '/me/sos/:id/cancel',

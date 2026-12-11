@@ -25,7 +25,13 @@ function def(
   sample: Record<string, unknown>,
   en: ChannelTexts,
   hi: ChannelTexts,
-  o: { deliveryClass?: DeliveryClass; deepLink?: string; category?: TemplateCategory } = {},
+  o: {
+    deliveryClass?: DeliveryClass;
+    deepLink?: string;
+    category?: TemplateCategory;
+    /** The app of the link when it is not the resident app (admin and guard keys, README section 10). */
+    audience?: TemplateDefinition['audience'];
+  } = {},
 ): TemplateDefinition {
   const deliveryClass = o.deliveryClass ?? 'STANDARD';
   const allowed = new Set<Channel>([...defaultChannels, 'IN_APP']);
@@ -42,6 +48,7 @@ function def(
     countsTowardLimit: deliveryClass !== 'SAFETY',
     sendWhenClosed: false,
     deepLink: o.deepLink ?? '/me/parking',
+    ...(o.audience ? { audience: o.audience } : {}),
     text: { 'en-IN': en, 'hi-IN': hi },
   };
 }
@@ -231,7 +238,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       inAppTitle: 'आवंटन शुरू नहीं हो सका',
       inAppBody: '{{unitLabel}} के लिए स्लॉट {{slotCode}} का आवंटन दूसरे आवंटन से टकराता है। कृपया देखें।',
     },
-    { deepLink: '/parking/allotments/{{allotmentId}}' },
+    { deepLink: '/parking/allotments/{{allotmentId}}', audience: 'ADMIN' },
   ),
   def(
     NOTIFY.vehiclePending,
@@ -246,7 +253,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       inAppTitle: 'वाहन सत्यापन की प्रतीक्षा में',
       inAppBody: '{{unitLabel}} का वाहन {{regNoDisplay}} सत्यापन की प्रतीक्षा में है।',
     },
-    { deepLink: '/parking/vehicles/{{vehicleId}}' },
+    { deepLink: '/parking/vehicles/{{vehicleId}}', audience: 'ADMIN' },
   ),
   def(
     NOTIFY.vehicleVerified,
@@ -315,7 +322,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       inAppTitle: 'निवासी ने वाहन हटाया',
       inAppBody: '{{unitLabel}} ने {{regNoDisplay}} हटाया। स्टिकर {{stickerNos}} वापस लें।',
     },
-    { deepLink: '/parking/vehicles/{{vehicleId}}' },
+    { deepLink: '/parking/vehicles/{{vehicleId}}', audience: 'ADMIN' },
   ),
   def(
     NOTIFY.documentExpiring,
@@ -444,7 +451,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       pushTitle: 'अज्ञात वाहन',
       pushBody: '{{violationNo}}: {{place}} पर वाहन',
     },
-    { deepLink: '/gate/parking/violations' },
+    { deepLink: '/gate/parking/violations', audience: 'GATE' },
   ),
   def(
     NOTIFY.violationUpdate,
@@ -481,7 +488,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       pushTitle: 'पार्किंग शिकायत आगे बढ़ाई गई',
       pushBody: '{{violationNo}} पर ध्यान दें',
     },
-    { deepLink: '/parking/violations/{{violationId}}' },
+    { deepLink: '/parking/violations/{{violationId}}', audience: 'ADMIN' },
   ),
   def(
     NOTIFY.blockingAlert,
@@ -540,7 +547,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       inAppTitle: 'अज्ञात वाहन अंदर',
       inAppBody: 'गेट ने वाहन {{regNo}} को बिना पंजीकरण या खुली विज़िटर एंट्री के अंदर बताया है।',
     },
-    { deepLink: '/parking/violations' },
+    { deepLink: '/parking/violations', audience: 'ADMIN' },
   ),
   def(
     NOTIFY.waitlistOffer,
@@ -602,7 +609,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       pushTitle: 'पार्किंग लॉटरी पुष्टि',
       pushBody: '{{drawRef}}: {{slots}} स्लॉट, {{entries}} फ्लैट',
     },
-    { deepLink: '/parking/waitlist/draws/{{drawKey}}' },
+    { deepLink: '/parking/waitlist/draws/{{drawKey}}', audience: 'ADMIN' },
   ),
   def(
     NOTIFY.lotteryResult,
@@ -643,7 +650,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       inAppBody:
         '{{month}} के लिए ईवी स्लॉट {{slotCode}} ({{unitLabel}}) की मीटर रीडिंग नहीं है। बिल नहीं बना।',
     },
-    { deepLink: '/parking/allotments/{{allotmentId}}' },
+    { deepLink: '/parking/allotments/{{allotmentId}}', audience: 'ADMIN' },
   ),
   def(
     NOTIFY.chargeFailed,
@@ -660,7 +667,7 @@ export const PARKING_TEMPLATES: TemplateDefinition[] = [
       inAppBody:
         '{{month}} का स्लॉट {{slotCode}} ({{unitLabel}}) का पार्किंग शुल्क नहीं बन सका: {{errorCode}}।',
     },
-    { deepLink: '/parking/allotments/{{allotmentId}}' },
+    { deepLink: '/parking/allotments/{{allotmentId}}', audience: 'ADMIN' },
   ),
 ];
 

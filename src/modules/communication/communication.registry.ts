@@ -11,7 +11,12 @@ import {
 import { NotifyError, placeholdersOf } from './communication.render';
 import { FUTURE_TEMPLATES } from './communication.registry.future';
 import { COMMUNICATION_TEMPLATES } from './communication.templates.defs';
-import type { ChannelTexts, TemplateDefinition, VariablesSchema } from './communication.types';
+import type {
+  ChannelTexts,
+  NotificationAudience,
+  TemplateDefinition,
+  VariablesSchema,
+} from './communication.types';
 
 /**
  * The registry of every module's templates (section 10.2, BR-16-50): in-code `TemplateDefinition`s of the new style, the LEGACY stand-in templates
@@ -85,6 +90,8 @@ export interface TemplateMeta {
   allowEndedMembers: boolean;
   sendWhenClosed: boolean;
   deepLink: string | null;
+  /** `TemplateDefinition.audience` (null: resident or app-neutral). Not stored in the template table. */
+  audience: NotificationAudience | null;
   /** Legacy stand-in template: rendered with its own `render()`; lenient routing (no society, no quiet hours). */
   legacy: Template | null;
   /** Texts per locale of a code definition. */
@@ -144,6 +151,7 @@ export function legacyMeta(key: string, tpl: Template): TemplateMeta {
     allowEndedMembers: key === 'access.membership_ended',
     sendWhenClosed: CLOSED_OK(key),
     deepLink: null,
+    audience: null,
     legacy: tpl,
     text: {},
   };
@@ -203,6 +211,7 @@ function defMeta(module: string, d: TemplateDefinition): TemplateMeta {
     allowEndedMembers: d.allowEndedMembers ?? false,
     sendWhenClosed: d.sendWhenClosed ?? false,
     deepLink: d.deepLink ?? null,
+    audience: d.audience ?? null,
     legacy: null,
     text: d.text as Record<string, ChannelTexts>,
   };
@@ -223,6 +232,7 @@ function futureMeta(f: (typeof FUTURE_TEMPLATES)[number]): TemplateMeta {
     allowEndedMembers: false,
     sendWhenClosed: false,
     deepLink: null,
+    audience: null,
     legacy: null,
     text: {},
   };

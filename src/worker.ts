@@ -15,6 +15,7 @@ import { wireApprovalsPorts } from './modules/approvals/approvals.wire';
 import { wireDocumentsPorts } from './modules/documents/documents.wire';
 import { wireReportsPorts } from './modules/reports/reports.wire';
 import { registerReports } from './modules/reports/reports.public';
+import { registerResident } from './modules/resident/resident.public';
 import { registerResidents } from './modules/residents/residents.public';
 import { registerCommittee } from './modules/committee/committee.public';
 import { registerAccounts } from './modules/accounts/accounts.public';
@@ -62,6 +63,7 @@ async function main(): Promise<void> {
   registerGovernance(); // module 22: templates, export provider, purge handler, MINUTES approval type, module 16 VOTE target, queue `governance`
   registerDocuments(); // module 23: templates, export provider, purge + retention handlers, 3 approval types, queue `documents`
   registerReports(); // module 24: queue `reports`, export provider, purge handler, limit.scheduled_reports usage provider
+  registerResident(); // module 25: queue `resident` (personal export, expiry), module 02 anonymisation hook
   await assertCatalogueComplete(); // every catalogue key has a row in every plan version (module 04)
   await startWorkers();
   logger.info('society-worker started');

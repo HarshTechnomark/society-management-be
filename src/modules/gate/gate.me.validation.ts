@@ -17,6 +17,16 @@ import { ENTRY_STATUSES } from './gate.constants';
 /** Zod schemas of the resident routes of part 17.3 (8.10, 8.7.4). */
 export const meSchemas = {
   idParam,
+  /** `GET /public/passes/:token`: the signed QR token of the share link. */
+  publicPassParam: z
+    .object({
+      token: z
+        .string()
+        .min(40)
+        .max(400)
+        .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/, 'Not a pass link'),
+    })
+    .strict(),
   visitors: z
     .object({
       unitId: z.coerce.number().int().positive().optional(),

@@ -181,6 +181,7 @@ import { DocumentJob } from './document-job.model';
 import { SavedReport } from './saved-report.model';
 import { ScheduledReport } from './scheduled-report.model';
 import { KpiSnapshot } from './kpi-snapshot.model';
+import { ResidentPreference } from './resident-preference.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -378,6 +379,7 @@ const models = {
   SavedReport,
   ScheduledReport,
   KpiSnapshot,
+  ResidentPreference,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -941,6 +943,8 @@ ScheduledReport.belongsTo(Society, { foreignKey: 'societyId' });
 ScheduledReport.belongsTo(User, { as: 'owner', foreignKey: 'ownerUserId' });
 ScheduledReport.belongsTo(SavedReport, { as: 'savedReport', foreignKey: 'savedReportId' });
 KpiSnapshot.belongsTo(Society, { foreignKey: 'societyId' });
+ResidentPreference.belongsTo(User, { foreignKey: 'userId' });
+User.hasOne(ResidentPreference, { foreignKey: 'userId' });
 
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
@@ -1126,6 +1130,7 @@ export {
   SavedReport,
   ScheduledReport,
   KpiSnapshot,
+  ResidentPreference,
 };
 
 export async function closeDb(): Promise<void> {

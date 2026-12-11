@@ -124,7 +124,7 @@ describe('GET /subscription and reads (8.5)', () => {
       '/subscription/entitlements',
     );
     expect(r.status).toBe(200);
-    expect(r.headers['cache-control']).toBe('private, max-age=60');
+    expect(r.headers['cache-control']).toBe('private, no-cache');
     expect(r.body.data.features).toContain('amenities.amenity_catalogue');
     expect(r.body.data.limits).toBeUndefined();
     expect(r.body.data.flags).toBeTypeOf('object');

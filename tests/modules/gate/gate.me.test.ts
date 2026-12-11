@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditLog, Delivery, VisitorEntry, VisitorPass, closeDb } from '../../../src/models';
 import { advance, now } from '../../../src/lib/clock';
-import { events } from '../../helpers/auth';
+import { call, events } from '../../helpers/auth';
 import { idem } from '../../helpers/access';
 import {
   ceid,
@@ -219,6 +219,51 @@ describe('passes (8.10.3, 8.10.4)', () => {
     expect(rec.status, JSON.stringify(rec.body)).toBe(201);
     const recOne = await http.res('get', `/me/visitor-passes/${rec.body.data.id}`);
     expect(recOne.body.data).toMatchObject({ daysOfWeek: ['MON', 'WED', 'FRI'], windowStart: '07:00' });
+  });
+});
+
+describe('public pass page (module 25 share link)', () => {
+  it('GET /public/passes/:token without sign-in: safe fields, code while ACTIVE; rotated, forged and cancelled tokens', async () => {
+    const body = {
+      passType: 'ONE_TIME',
+      unitId: w.a101,
+      visitorType: 'GUEST',
+      visitorName: 'Anil Sharma',
+      visitorMobile: '9812300002',
+      validFrom: new Date(now().getTime() + 3_600_000).toISOString(),
+      validUntil: new Date(now().getTime() + 5 * 3_600_000).toISOString(),
+    };
+    const made = (await http.res('post', '/me/visitor-passes', body, { headers: idem() })).body.data;
+    expect(made.shareUrl).toBe(`https://my.societyapp.in/p/${made.qrToken}`);
+    const pub = (token: string) => call('get', `/public/passes/${token}`, undefined, { app: 'RESIDENT' });
+    const r = await pub(made.qrToken);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.body.data).toMatchObject({
+      societyName: expect.any(String),
+      visitorName: 'Anil Sharma',
+      passType: 'ONE_TIME',
+      status: 'ACTIVE',
+      code: made.code,
+      qrToken: made.qrToken,
+      guestCount: 1,
+      daysOfWeek: null,
+    });
+    expect(r.body.data.validText).toEqual(expect.any(String));
+    const json = JSON.stringify(r.body.data);
+    for (const leak of ['9812300002', 'A-101', '"id"', 'societyId', 'unitId', 'hostUserId', 'noteForGuard'])
+      expect(json).not.toContain(leak);
+    // a malformed or forged token
+    expect((await pub('nope')).status).toBe(400);
+    const forged = `${made.qrToken.split('.')[0]}.${'A'.repeat(86)}`;
+    expect((await pub(forged)).body.code).toBe('PASS_NOT_FOUND');
+    // a new code makes the old link invalid; a cancelled pass shows its status without the code
+    const regen = (await http.res('post', `/me/visitor-passes/${made.id}/regenerate-code`, { version: 1 }))
+      .body.data;
+    expect((await pub(made.qrToken)).body.code).toBe('PASS_NOT_FOUND');
+    await http.res('post', `/me/visitor-passes/${made.id}/cancel`, { version: 2 });
+    const gone = await pub(regen.qrToken);
+    expect(gone.body.data).toMatchObject({ status: 'CANCELLED', code: null, qrToken: null });
   });
 });
 

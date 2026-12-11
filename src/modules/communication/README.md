@@ -89,6 +89,10 @@ Spec 8.18 to 8.24 (8.22 platform bell), BR-16-11, BR-16-32 to BR-16-36. Routes: 
 `GET|POST|DELETE /me/push-subscriptions*`, `POST /me/push-subscriptions/:id/test`, `GET /public/push/vapid-public-key`.
 
 - Tables written: `inbox_items` (read flags), `notification_preferences`, `push_subscriptions`, `notice_receipts` (read, ack).
+- Module 25: every bell item (and the `notification.created` event) carries `app`: `'ADMIN' | 'GATE' | 'WORK' | null`, from the optional
+  `TemplateDefinition.audience` of its key (null = resident or app-neutral link). One inbox serves every app of a user, so the client opens
+  `deepLink` in that app (the resident app must not read an admin `/parking/...` path as an old resident path). Set today on the parking admin
+  and guard keys; other modules may add it to their admin keys.
 - Calls: core `getOrCreatePreferences`, `unreadCount`, `markRead`, `isChannelOn`; `notify(NOTIFY.pushTest, [userId], {}, { pushSubscriptionId })`; ports `push`.
 - Replaces in `communication.public.ts`: `communicationHooks.onSessionRevoked`, `onUserAnonymised`.
 - Owns the real push sender body (`communicationPorts().push` implementation with the allow-list of endpoints, `PUSH_ENDPOINT_NOT_ALLOWED`), the 10-subscription cap (BR-16-35) and revocation rules (BR-16-36), the module 05 allow-list entries `read` and `read-all`.

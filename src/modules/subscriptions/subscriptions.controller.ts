@@ -101,7 +101,8 @@ export const subscriptionsController = {
   // ---- society reads (8.5)
   summary: h(async (req, res) => ok(res, await subs.getSummary(sid(req)))),
   entitlements: h(async (req, res) => {
-    res.setHeader('Cache-Control', 'private, max-age=60');
+    // revalidated (ETag) on every use: the URL is the same for every society of the session (switch, invitation accept)
+    res.setHeader('Cache-Control', 'private, no-cache');
     ok(res, await society.entitlementsView(req.ctx));
   }),
   usage: h(async (req, res) => ok(res, await usageView(sid(req)))),

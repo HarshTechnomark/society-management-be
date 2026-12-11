@@ -588,6 +588,8 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /gate/sos/:id/responder-status',
       'POST /gate/sos/:id/resolve',
       'POST /me/sos/:id/cancel',
+      // module 25: GET /me/sos/:id is 404 SOS_NOT_FOUND for another society or another flat (tests/modules/gate/gate.sos.routes.test.ts "module 25")
+      'GET /me/sos/:id',
       'GET /security/incidents/:id',
       'PATCH /security/incidents/:id',
       // module 18 (18.1): another society's amenity id is 404 AMENITY_NOT_FOUND on every amenity route, the /me availability included
@@ -992,6 +994,8 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /reports/schedules/:id/pause',
       'POST /reports/schedules/:id/resume',
       'POST /reports/schedules/:id/run-now',
+      // module 25 has no id in a path: unitId (query or body) of another society or of a flat not held is 404 UNIT_NOT_FOUND
+      // on /me/home, /me/search, /me/active-unit and PATCH /me/preferences (tests/modules/resident/*.test.ts, T25-02, T25-03, T25-22)
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

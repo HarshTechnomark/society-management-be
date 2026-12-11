@@ -109,6 +109,22 @@ export const visitorEntries = {
   ): Promise<{ status: string; code?: string }> {
     return decideFromChannel(ctx, input);
   },
+  /**
+   * Module 25 (`/me/units`, `/me/home` header, `app-config.attention`): WAITING walk-ins per unit, for the caller's own units only
+   * (the caller passes `ctx.unitIds` or `residents.unitIdsForUser`). Counts only, no visitor data.
+   */
+  async countWaitingForUnits(societyId: number, unitIds: number[]): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    if (!unitIds.length) return out;
+    const rows = (await VisitorEntry.findAll({
+      attributes: ['unitId', [VisitorEntry.sequelize!.fn('COUNT', VisitorEntry.sequelize!.col('id')), 'n']],
+      where: { societyId, status: 'WAITING', unitId: { [Op.in]: unitIds } },
+      group: ['unitId'],
+      raw: true,
+    })) as unknown as { unitId: number; n: number | string }[];
+    for (const r of rows) out.set(Number(r.unitId), Number(r.n));
+    return out;
+  },
 };
 
 // ------------------------------------------------------------------ module 19

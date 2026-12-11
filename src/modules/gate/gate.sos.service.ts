@@ -191,20 +191,26 @@ export async function activeForGate(societyId: number) {
   return out;
 }
 
+/** The caller's alerts: those of `ctx.unitIds` and the ones the caller raised from the app, in the active society. */
+const mineWhere = (ctx: Ctx): WhereOptions => {
+  const units = ctx.unitIds ?? [];
+  return {
+    societyId: societyIdOf(ctx),
+    [Op.or]: [
+      ...(units.length ? [{ unitId: { [Op.in]: units } }] : []),
+      { raisedByUserId: ctx.user?.id ?? 0, raisedVia: 'RESIDENT_APP' },
+    ],
+  };
+};
+
 /** `GET /me/sos`: alerts of `ctx.unitIds` (and the caller's own) from the last 90 days, open first. */
 export async function listMine(
   ctx: Ctx,
   q: { page: number; limit: number },
 ): Promise<{ data: Awaited<ReturnType<typeof sosDtos>>; pagination: PageMeta }> {
-  const societyId = societyIdOf(ctx);
-  const units = ctx.unitIds ?? [];
   const where: WhereOptions = {
-    societyId,
+    ...mineWhere(ctx),
     createdAt: { [Op.gte]: new Date(now().getTime() - 90 * DAY) },
-    [Op.or]: [
-      ...(units.length ? [{ unitId: { [Op.in]: units } }] : []),
-      { raisedByUserId: ctx.user?.id ?? 0, raisedVia: 'RESIDENT_APP' },
-    ],
   };
   const { rows, count } = await SosAlert.findAndCountAll({
     where,
@@ -217,6 +223,16 @@ export async function listMine(
     offset: (q.page - 1) * q.limit,
   });
   return { data: await sosDtos(rows), pagination: pageMeta(q.page, q.limit, count) };
+}
+
+/**
+ * `GET /me/sos/:id` (module 25 `/help/sos/[id]`): one alert of the caller's flats, same keys as a `GET /me/sos` item. No 90-day window (a deep link
+ * to an older alert still opens); another flat or society is `404 SOS_NOT_FOUND`.
+ */
+export async function getMine(ctx: Ctx, id: number) {
+  const s = await SosAlert.findOne({ where: { ...mineWhere(ctx), id } });
+  if (!s) throw new NotFoundError(ERR.sosNotFound, 'SOS not found');
+  return sosDtoOf(s);
 }
 
 export interface SosListQuery {

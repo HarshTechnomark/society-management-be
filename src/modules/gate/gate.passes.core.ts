@@ -38,6 +38,7 @@ import {
   daysToMask,
   deviceTime,
   localDate,
+  maskToDays,
   maxGuestsForPass,
   passCheckError,
   passExpiry,
@@ -692,4 +693,59 @@ export async function passesForWindow(societyId: number, from: Date, until: Date
     },
     order: [['id', 'ASC']],
   });
+}
+
+// ------------------------------------------------------------------ public pass page (module 25 share link `/p/<qrToken>`)
+export interface PublicPassView {
+  societyName: string;
+  visitorName: string;
+  passType: string;
+  /** ACTIVE, USED, CANCELLED or EXPIRED (an ACTIVE pass past its expiry reads EXPIRED). */
+  status: string;
+  validFrom: Date | null;
+  validUntil: Date | null;
+  startDate: string | null;
+  endDate: string | null;
+  daysOfWeek: string[] | null;
+  windowStart: string | null;
+  windowEnd: string | null;
+  validText: string;
+  guestCount: number;
+  /** The 6-digit code and the QR token: only while the pass can still be used (status ACTIVE), else null. */
+  code: string | null;
+  qrToken: string | null;
+}
+
+const publicPassNotFound = () => new NotFoundError('PASS_NOT_FOUND', 'This pass link is not valid');
+
+/**
+ * `GET /public/passes/:token` (no sign-in): what the guest needs on their phone. The signed QR token is the only key; a forged,
+ * rotated (new code) or unknown token, and a pass of a CLOSED society, are one 404. No ids, mobiles, flat or host.
+ */
+export async function publicPass(token: string): Promise<PublicPassView> {
+  const q = verifyQr(token);
+  if (!q) throw publicPassNotFound();
+  const p = await VisitorPass.findOne({ where: { id: q.p, societyId: q.s } });
+  if (!p || p.qrNonce !== q.n) throw publicPassNotFound();
+  const society = await Society.findByPk(p.societyId, { attributes: ['id', 'name', 'status'] });
+  if (!society || society.status === 'CLOSED') throw publicPassNotFound();
+  const status = p.status === 'ACTIVE' && now() > passExpiry(factsOf(p)) ? 'EXPIRED' : p.status;
+  const usable = status === 'ACTIVE';
+  return {
+    societyName: society.name,
+    visitorName: p.visitorName,
+    passType: p.passType,
+    status,
+    validFrom: p.validFrom,
+    validUntil: p.validUntil,
+    startDate: p.startDate,
+    endDate: p.endDate,
+    daysOfWeek: p.daysOfWeek ? maskToDays(p.daysOfWeek) : null,
+    windowStart: p.windowStart?.slice(0, 5) ?? null,
+    windowEnd: p.windowEnd?.slice(0, 5) ?? null,
+    validText: passValidText(p),
+    guestCount: p.guestCount,
+    code: usable ? decryptCode(p.codeEnc) : null,
+    qrToken: usable ? qrTokenOf(p) : null,
+  };
 }
