@@ -260,13 +260,20 @@ async function upcomingCard(i: HomeInput): Promise<Card> {
   const s = sources();
   const bookingsOn = Boolean(i.features.amenities);
   const meetingsOn = Boolean(i.features.meetings);
-  if (!bookingsOn && !meetingsOn)
-    return hidden(i.can(PERM.amenitiesView) || i.can(PERM.pollsView) ? 'NOT_IN_PLAN' : 'NO_PERMISSION');
+  const eventsOn = Boolean(i.features.events);
+  if (!bookingsOn && !meetingsOn && !eventsOn)
+    return hidden(
+      i.can(PERM.amenitiesView) || i.can(PERM.pollsView) || i.can(PERM.communityView)
+        ? 'NOT_IN_PLAN'
+        : 'NO_PERMISSION',
+    );
   const unitIds = i.unitId ? [i.unitId] : [];
-  const [bookings, meetings] = await Promise.all([
+  const [bookings, meetings, community] = await Promise.all([
     bookingsOn && unitIds.length ? s.upcomingBookings(i.societyId, unitIds, 4) : Promise.resolve([]),
     meetingsOn ? s.upcomingMeetings(i.ctx) : Promise.resolve({ data: [] as any[] }),
+    eventsOn ? s.communityCard(i.ctx) : Promise.resolve({ latestPosts: [], nextEvent: null }),
   ]);
+  const next = community.nextEvent;
   const at = now().getTime();
   const items = [
     ...bookings.map(b => ({
@@ -285,6 +292,10 @@ async function upcomingCard(i: HomeInput): Promise<Card> {
         startsAt: iso(m.scheduledStartAt)!,
         status: m.status,
       })),
+    // module 26: the next event the caller may see (spec 25 `upcoming` source "26 next event")
+    ...(next
+      ? [{ type: 'EVENT', id: next.id, title: next.title, startsAt: next.startAt, status: 'PUBLISHED' }]
+      : []),
   ]
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     .slice(0, 4);

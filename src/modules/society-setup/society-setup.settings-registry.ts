@@ -34,6 +34,7 @@ export const SETTING_NAMESPACES = [
   'registers',
   'rules',
   'compliance',
+  'community',
 ] as const;
 export type SettingNamespace = (typeof SETTING_NAMESPACES)[number];
 
@@ -63,6 +64,8 @@ const NS_PERMISSIONS: Record<SettingNamespace, { view: string; edit: string }> =
   registers: { view: 'documents.documents.view', edit: 'documents.registers.edit' },
   rules: { view: 'documents.rules.view', edit: 'documents.rules.approve' },
   compliance: { view: 'documents.documents.view', edit: 'documents.compliance.edit' },
+  // module 26 (7.11)
+  community: { view: 'community.posts.view', edit: 'community.posts.approve' },
 };
 const ASSET_PERMISSIONS = { view: 'vendors.assets.view', edit: 'vendors.assets.edit' };
 
@@ -1391,6 +1394,131 @@ const entries = [
   cfg.int('compliance.escalateChairmanDays', 7, 1, 60, 'Days overdue before the Chairman is told', {
     readBy: '23',
   }),
+  // ---- community (module 26 section 7.11)
+  cfg.bool(
+    'community.tenantsCanPost',
+    true,
+    'Tenants may start posts, listings, events, groups and lost and found items',
+    {
+      readBy: '26',
+    },
+  ),
+  cfg.bool(
+    'community.familyCanPost',
+    true,
+    'Family members may start posts, listings, events, groups and lost and found items',
+    {
+      readBy: '26',
+    },
+  ),
+  cfg.en(
+    'community.postApprovalMode',
+    'OFF',
+    ['OFF', 'FIRST_POSTS', 'ALL'] as const,
+    'Hold posts for moderator approval',
+    {
+      readBy: '26',
+    },
+  ),
+  cfg.en(
+    'community.listingApprovalMode',
+    'OFF',
+    ['OFF', 'ALL'] as const,
+    'Hold marketplace listings for approval',
+    {
+      readBy: '26',
+    },
+  ),
+  cfg.en(
+    'community.residentEventsMode',
+    'APPROVAL',
+    ['OFF', 'APPROVAL', 'OPEN'] as const,
+    'Residents may propose events (OFF, with approval, or publish directly)',
+    { readBy: '26' },
+  ),
+  cfg.en(
+    'community.groupCreateMode',
+    'APPROVAL',
+    ['ADMIN_ONLY', 'APPROVAL', 'OPEN'] as const,
+    'Who may create interest groups',
+    { readBy: '26' },
+  ),
+  cfg.int('community.autoHideReportUnits', 3, 2, 10, 'Reports from distinct flats that hide an item', {
+    readBy: '26',
+  }),
+  cfg.json(
+    'community.blockedWords',
+    [] as string[],
+    z
+      .array(
+        z
+          .string('Enter words')
+          .trim()
+          .min(2, 'Each word needs at least 2 characters')
+          .max(30, 'Each word may have at most 30 characters'),
+        'Enter a list of words',
+      )
+      .max(100, 'Enter at most 100 words')
+      .transform(a => a.map(w => w.toLowerCase()))
+      .refine(a => new Set(a).size === a.length, 'Words must be unique') as unknown as z.ZodType<string[]>,
+    { maxItems: 100, minLength: 2, maxLength: 30, unique: true, lowerCase: true },
+    'Society word list: posts with these words wait for review',
+    { readBy: '26' },
+  ),
+  cfg.bool('community.maskPhoneNumbers', true, 'Hide phone numbers and email addresses typed in posts', {
+    readBy: '26',
+  }),
+  cfg.int('community.postsPerHour', 10, 1, 60, 'Posts per user per hour', { readBy: '26' }),
+  cfg.int('community.commentsPerHour', 60, 5, 300, 'Comments and reactions per user per hour', {
+    readBy: '26',
+  }),
+  cfg.int('community.listingsPerDay', 5, 1, 20, 'Listings and lost and found items per user per day', {
+    readBy: '26',
+  }),
+  cfg.int('community.reportsPerDay', 20, 5, 50, 'Reports per user per day', { readBy: '26' }),
+  cfg.int('community.listingExpiryDays', 30, 7, 90, 'Days a marketplace listing stays active', {
+    readBy: '26',
+  }),
+  cfg.int('community.lostFoundExpiryDays', 60, 14, 180, 'Days a lost and found item stays open', {
+    readBy: '26',
+  }),
+  cfg.int('community.eventReminderHours', 24, 0, 72, 'Hours before an event to remind (0 = no reminder)', {
+    readBy: '26',
+  }),
+  cfg.int(
+    'community.eventGalleryDays',
+    30,
+    0,
+    90,
+    'Days after an event its gallery stays open (0 = no gallery)',
+    {
+      readBy: '26',
+    },
+  ),
+  [
+    'community.eventChargeHeadKey',
+    make<string | null>(
+      'community.eventChargeHeadKey',
+      'STRING',
+      null,
+      z
+        .string()
+        .regex(/^[A-Z][A-Z0-9_]{1,39}$/, 'Use a charge head key such as EVENT_FEE')
+        .nullable(),
+      { pattern: '^[A-Z][A-Z0-9_]{1,39}$', nullable: true },
+      'Charge head for per-head event fees (module 11)',
+      { readBy: '26' },
+    ),
+  ] as [string, SettingDef<string | null>],
+  cfg.bool('community.showFlatLabel', true, 'Show the flat label next to author names', { readBy: '26' }),
+  cfg.bool(
+    'community.showAttendeesToResidents',
+    false,
+    'Residents see the names of people going to an event',
+    {
+      readBy: '26',
+    },
+  ),
 ] as [string, SettingDef][];
 
 export const SETTINGS_REGISTRY: Readonly<Record<string, SettingDef>> = Object.freeze(

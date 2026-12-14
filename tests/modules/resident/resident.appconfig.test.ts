@@ -48,8 +48,11 @@ describe('GET /me/app-config (8.2)', () => {
     expect(d.features).toMatchObject({
       dues: true,
       walkInApproval: true,
-      communityFeed: false,
-      events: false,
+      communityFeed: true,
+      events: true,
+      marketplace: true,
+      groups: true,
+      lostFound: true,
       assistant: false,
       finances: false,
     });

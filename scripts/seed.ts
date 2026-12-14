@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { closeDb, sequelize } from '../src/models';
+import { registerModules } from '../src/register-modules';
 import { seedSystemUser } from '../seeders/system-user';
 import { seedDemoUsers, DEMO_PASSWORD } from '../seeders/demo-users';
 import { seedDemoSocieties } from '../seeders/demo-societies';
@@ -9,9 +10,6 @@ import {
   seedDemoSubscriptions,
   seedSubscriptionCatalogue,
 } from '../seeders/subscriptions';
-import { registerAccessControl } from '../src/modules/access-control/access-control.public';
-import { registerSubscriptions } from '../src/modules/subscriptions/subscriptions.public';
-import { registerSocieties } from '../src/modules/societies/societies.public';
 import { seedSocieties } from '../seeders/societies';
 import { seedPlatformBilling } from '../seeders/platform-billing';
 import {
@@ -21,24 +19,9 @@ import {
   seedDemoTickets,
   seedSettings,
 } from '../seeders/platform-ops';
-import { registerPlatformOps } from '../src/modules/platform-ops/platform-ops.public';
 import { seedSocietySetup } from '../seeders/society-setup';
-import { registerSocietySetup } from '../src/modules/society-setup/society-setup.public';
-import { wireApprovalsPorts } from '../src/modules/approvals/approvals.wire';
-import { wireDocumentsPorts } from '../src/modules/documents/documents.wire';
-import { wireReportsPorts } from '../src/modules/reports/reports.wire';
-import { registerReports } from '../src/modules/reports/reports.public';
-import { registerCommunication } from '../src/modules/communication/communication.public';
-import { registerHelpdesk } from '../src/modules/helpdesk/helpdesk.public';
-import { registerGate } from '../src/modules/gate/gate.public';
 import { seedGate } from '../seeders/gate';
-import { registerAmenities } from '../src/modules/amenities/amenities.public';
 import { seedAmenities } from '../seeders/amenities';
-import { registerParking } from '../src/modules/parking/parking.public';
-import { registerStaff } from '../src/modules/staff/staff.public';
-import { registerVendors } from '../src/modules/vendors/vendors.public';
-import { registerGovernance } from '../src/modules/governance/governance.public';
-import { registerDocuments } from '../src/modules/documents/documents.public';
 import { seedParking } from '../seeders/parking';
 import { seedStaff } from '../seeders/staff';
 import { seedVendors } from '../seeders/vendors';
@@ -46,13 +29,7 @@ import { seedGovernance } from '../seeders/governance';
 import { seedDocuments } from '../seeders/documents';
 import { seedReports } from '../seeders/reports';
 import { seedResidentApp } from '../seeders/resident';
-import { registerApprovals } from '../src/modules/approvals/approvals.public';
-import { registerResidents } from '../src/modules/residents/residents.public';
 import { seedResidents } from '../seeders/residents';
-import { registerCommittee } from '../src/modules/committee/committee.public';
-import { registerAccounts } from '../src/modules/accounts/accounts.public';
-import { registerBilling } from '../src/modules/billing/billing.public';
-import { registerPayments } from '../src/modules/payments/payments.public';
 import { seedCommittee } from '../seeders/committee';
 import { seedBillingSetup } from '../seeders/billing-setup';
 import { seedBillingOpening } from '../seeders/billing-opening';
@@ -62,6 +39,7 @@ import { seedAccounts } from '../seeders/accounts';
 import { seedHelpdesk } from '../seeders/helpdesk';
 import { seedCommunication } from '../seeders/communication';
 import { seedApprovalRules } from '../seeders/approvals';
+import { seedCommunity } from '../seeders/community';
 
 /** `npm run seed` runs `system-user` and the permission catalogue everywhere; demo users, societies and memberships outside production. */
 const out = (s: string) => process.stdout.write(`${s}\n`);
@@ -70,31 +48,9 @@ async function main(): Promise<void> {
   await sequelize.authenticate();
   const sys = await seedSystemUser();
   out(`system-user: ${sys.created ? 'created' : 'already exists'} (id ${sys.id})`);
-  // module 04: real entitlement ports, so seats and custom roles are counted while members are seeded
-  registerAccessControl();
-  registerSubscriptions();
-  registerSocieties();
-  registerPlatformOps();
-  registerSocietySetup();
-  wireApprovalsPorts(); // module 14: real approvals engine behind every placeholder port, before the modules register their types
-  wireDocumentsPorts(); // module 23: real documents / registers / rule book / compliance behind the module 03, 09, 19, 21 and 22 ports
-  wireReportsPorts(); // module 24: real reportsCache.touch behind the module 09, 11, 12, 13, 15, 17-21 ports and the 16 / 23 audit hook
-  registerResidents();
-  registerCommittee();
-  registerAccounts();
-  registerBilling();
-  registerPayments();
-  registerApprovals(); // module 14: notification templates and the notify job the requests enqueue
-  registerHelpdesk(); // module 15: export provider, purge handler, queue, unit guard
-  registerCommunication(); // module 16: the real notify() engine, export provider, purge handler, queue
-  registerGate(); // module 17: templates, export provider, purge handler, queue, module 05/08/09/13 hooks
-  registerAmenities(); // module 18: templates, export provider, purge handler, queue, module 08/12/13/14 hooks
-  registerParking(); // module 19: templates, export provider, purge handler, queue, module 08 unit guard, module 09 hook
-  registerStaff(); // module 20: templates, export provider, purge handler, queue `staff`, module 17 staff port, module 15 staff directory
-  registerVendors(); // module 21: templates, export provider, purge handler, approval types, unit guard, staff/helpdesk/accounts readers, queue `vendors`
-  registerGovernance(); // module 22: templates, export provider, purge handler, MINUTES approval type, module 16 VOTE target, queue `governance`
-  registerDocuments(); // module 23: templates, export provider, purge + retention handlers, 3 approval types, queue `documents`
-  registerReports(); // module 24: queue `reports`, export provider, purge handler, limit.scheduled_reports usage provider
+  // every module the server registers, in the same order (module 04: real entitlement ports, so seats and custom roles are counted while
+  // members are seeded; module 16: `templates:sync` below then writes real templates, not placeholders)
+  registerModules();
   const cat = await seedSubscriptionCatalogue();
   out(
     `subscriptions-catalogue: plans created ${cat.plansCreated}, entitlement rows added ${cat.rowsAdded}, add-ons created ${cat.addonsCreated}`,
@@ -211,6 +167,9 @@ async function main(): Promise<void> {
     out(
       `resident app: preferences for ${ra.created.join(', ') || 'none'}, skipped ${ra.skipped.join(', ') || 'none'}`,
     );
+    // module 26: demo community content in Sky Heights (posts, an event with RSVPs, a listing, a group, a found item, the FESTIVAL event fee head); none for Green Park
+    const cy = await seedCommunity();
+    out(`community: created ${cy.created.join('; ') || 'none'}, skipped ${cy.skipped.join('; ') || 'none'}`);
     const pb = await seedPlatformBilling();
     out(
       `platform-billing: invoices for ${pb.created.join(', ') || 'none'}, skipped ${pb.skipped.join(', ') || 'none'}`,

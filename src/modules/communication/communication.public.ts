@@ -38,6 +38,7 @@ export { notify, notifyMany, runNotifyFanout, setDeliveryMode, deliveryMode } fr
 export { registerTemplates, syncTemplates, codeDefinitions } from './communication.registry';
 export { deliverNotification, repairStuck, runDeliverJob } from './communication.deliver';
 export { getTemplate, renderTemplate, dropTemplateCache } from './communication.templates';
+export { formatMoney } from './communication.render';
 export { resolveAudience, normaliseAudience, audienceLabel } from './communication.audience';
 export { unreadCount, markRead } from './communication.inbox';
 export { getOrCreatePreferences } from './communication.prefs';

@@ -9,6 +9,8 @@ import { resetRateLimits } from '../../src/middlewares/rateLimit.middleware';
 import { setAuthPorts } from '../../src/modules/auth/auth.ports';
 import { setAccessPorts } from '../../src/modules/access-control/access-control.ports';
 import { flushAcl } from '../../src/modules/access-control/access-control.cache';
+import { resetCommunityPorts } from '../../src/modules/community/community.ports';
+import { communityNotifyCalls } from '../../src/modules/community/community.notify';
 import { setMinResponseMs } from '../../src/modules/auth/auth.util';
 import {
   encryptSecret,
@@ -49,7 +51,7 @@ async function clearTables(verb: 'TRUNCATE TABLE' | 'DELETE FROM', tables: strin
   const probe = tables.map(t => `EXISTS(SELECT 1 FROM \`${t}\`) AS \`${t}\``).join(', ');
   const [rows] = await sequelize.query(`SELECT ${probe}`);
   const filled = (rows as Record<string, number | string>[])[0]!;
-  for (const t of tables) if (Number(filled[t])) await sequelize.query(`${verb} ${t}`);
+  for (const t of tables) if (Number(filled[t])) await sequelize.query(`${verb} \`${t}\``);
 }
 
 /** Resets every piece of state a test can touch. Call from `beforeEach`. */
@@ -60,6 +62,8 @@ export async function resetAll(): Promise<void> {
   resetQueueState();
   setAuthPorts();
   setAccessPorts();
+  resetCommunityPorts();
+  communityNotifyCalls.length = 0;
   events.length = 0;
   setRealtimeSink({
     emit: e => events.push(e),
@@ -69,6 +73,17 @@ export async function resetAll(): Promise<void> {
   await sequelize.query('SET FOREIGN_KEY_CHECKS = 0');
   // module 13: TRUNCATE (posted journals cannot be DELETEd: model hooks and triggers keep them immutable)
   await clearTables('TRUNCATE TABLE', [
+    // module 26 (TRUNCATE: self references of comments and the report ledger; `groups` is quoted by clearTables)
+    'post_reactions',
+    'post_reports',
+    'post_comments',
+    'event_rsvps',
+    'group_members',
+    'posts',
+    'marketplace_listings',
+    'lost_found_items',
+    'events',
+    'groups',
     // module 25 (user-level, no societyId)
     'resident_preferences',
     // module 24 (TRUNCATE: no paranoid rows; schedules reference saved reports)

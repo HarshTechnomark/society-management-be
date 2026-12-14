@@ -153,7 +153,7 @@ export const EMERGENCY_NUMBERS = { national: '112', police: '100', fire: '101', 
 export const APP_LIMITS = { ticketPhotosMax: 5, ticketPhotoMaxMb: 25, visitorPassMaxEntries: 20 } as const;
 
 /** Modules not built yet: their features and cards are always off (brief decision, spec 1). */
-export const NOT_BUILT = { community: true, assistant: true } as const;
+export const NOT_BUILT = { community: false, assistant: true } as const;
 
 /**
  * `app-config.features` (spec 2 and 8.2): a feature is on when the caller holds ANY of `perms` and ANY of `ents` is on (read mode).
@@ -199,10 +199,12 @@ export const FEATURES = {
   buildingIssues: r([PERM.helpdeskView], ['helpdesk.affected_residents_updates']),
   publicIssueBoard: r([PERM.helpdeskView], ['helpdesk.public_community_issue_board']),
   qrTicketing: r([PERM.helpdeskCreate], ['helpdesk.qr_code_ticketing']),
-  communityFeed: r([PERM.communityView], ['community.community_feed'], { off: true }),
-  events: r([PERM.communityView], ['community.events_with_rsvp'], { off: true }),
-  marketplace: r([PERM.communityView], [], { off: true }),
-  groups: r([PERM.communityView], [], { off: true }),
+  // module 26: entitlement-driven (the routes also accept `community.posts.view`; the resident app keys on the resident permission)
+  communityFeed: r([PERM.communityView], ['community.community_feed']),
+  events: r([PERM.communityView], ['community.events_with_rsvp']),
+  marketplace: r([PERM.communityView], ['community.marketplace_and_classifieds']),
+  groups: r([PERM.communityView], ['community.interest_groups_and_clubs']),
+  lostFound: r([PERM.communityView], ['community.lost_and_found']),
   polls: r([PERM.pollsView], ['governance.polls_engine']),
   elections: r([PERM.pollsView], ['governance.society_elections']),
   meetings: r([PERM.pollsView], ['governance.meeting_scheduler']),
@@ -258,6 +260,9 @@ export const COMMUNITY_FEATURES: FeatureKey[] = [
   'surveys',
   'events',
   'communityFeed',
+  'marketplace',
+  'groups',
+  'lostFound',
   'polls',
   'elections',
   'meetings',

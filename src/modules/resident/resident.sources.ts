@@ -28,6 +28,7 @@ import { vehicles } from '../parking/parking.public';
 import { ownResident } from '../residents/residents.service';
 import { getProfile } from '../residents/residents.emergency.service';
 import { listMine as listMyPets } from '../residents/residents.pets.service';
+import { communityHome } from '../community/community.public';
 
 /**
  * Every read module 25 makes of another module, in one replaceable object (BR-25-2: the same service functions the owner modules'
@@ -76,6 +77,8 @@ const defaults = {
   amenities: (ctx: Ctx) => listMyAmenities(ctx, {}),
   helps: (societyId: number, unitIds: number[]) => helps.forUnits(societyId, unitIds),
   openPolls: (ctx: Ctx) => myPolls(ctx, myPollList.parse({ status: 'OPEN', limit: '1' })),
+  /** Module 26 `communityHome.card` (8.24): latest feed posts and the next event the caller may see. */
+  communityCard: (ctx: Ctx) => communityHome.card(ctx.society!.id, ctx.user!.id, ctx),
   upcomingMeetings: (ctx: Ctx) =>
     myMeetings(ctx, myMeetingList.parse({ status: 'PUBLISHED,IN_PROGRESS', limit: '20' })),
   documents: (ctx: Ctx, q: string, limit: number) =>

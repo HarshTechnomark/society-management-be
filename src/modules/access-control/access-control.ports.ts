@@ -72,6 +72,10 @@ export interface AccessPorts {
   documents: {
     onMemberEnded(societyId: number, userId: number, tx: Transaction): Promise<void>;
   };
+  /** Module 26 `communityHooks.onMemberEnded` (8.24): memberships LEFT, RSVPs cancelled, listings expired, items closed, blocks lifted. */
+  community: {
+    onMemberEnded(societyId: number, userId: number, tx: Transaction): Promise<void>;
+  };
   /** Module 01 file service: stores an export and returns a short-lived download link. */
   files: {
     storeExport(
@@ -126,6 +130,7 @@ export const defaultAccessPorts: AccessPorts = {
   approvals: { onMemberEnded: noop },
   governance: { onMemberEnded: noop },
   documents: { onMemberEnded: noop },
+  community: { onMemberEnded: noop },
   files: {
     storeExport: async (_ctx, input) => {
       const fileId = ++exportSeq;

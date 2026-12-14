@@ -182,6 +182,16 @@ import { SavedReport } from './saved-report.model';
 import { ScheduledReport } from './scheduled-report.model';
 import { KpiSnapshot } from './kpi-snapshot.model';
 import { ResidentPreference } from './resident-preference.model';
+import { Group } from './group.model';
+import { CommunityEvent } from './community-event.model';
+import { Post } from './post.model';
+import { PostComment } from './post-comment.model';
+import { PostReaction } from './post-reaction.model';
+import { PostReport } from './post-report.model';
+import { EventRsvp } from './event-rsvp.model';
+import { MarketplaceListing } from './marketplace-listing.model';
+import { GroupMember } from './group-member.model';
+import { LostFoundItem } from './lost-found-item.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -380,6 +390,16 @@ const models = {
   ScheduledReport,
   KpiSnapshot,
   ResidentPreference,
+  Group,
+  CommunityEvent,
+  Post,
+  PostComment,
+  PostReaction,
+  PostReport,
+  EventRsvp,
+  MarketplaceListing,
+  GroupMember,
+  LostFoundItem,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -946,6 +966,52 @@ KpiSnapshot.belongsTo(Society, { foreignKey: 'societyId' });
 ResidentPreference.belongsTo(User, { foreignKey: 'userId' });
 User.hasOne(ResidentPreference, { foreignKey: 'userId' });
 
+// module 26 (section 7). Bookings and collections are read through modules 18 and 12, so they are not associated here.
+Group.belongsTo(Society, { foreignKey: 'societyId' });
+Group.hasMany(GroupMember, { as: 'members', foreignKey: 'groupId' });
+Group.hasMany(Post, { as: 'posts', foreignKey: 'groupId' });
+Group.hasMany(CommunityEvent, { as: 'events', foreignKey: 'groupId' });
+CommunityEvent.belongsTo(Society, { foreignKey: 'societyId' });
+CommunityEvent.belongsTo(User, { as: 'organiser', foreignKey: 'organiserUserId' });
+CommunityEvent.belongsTo(Unit, { as: 'organiserUnit', foreignKey: 'organiserUnitId' });
+CommunityEvent.belongsTo(Group, { as: 'group', foreignKey: 'groupId' });
+CommunityEvent.belongsTo(LocationNode, { as: 'locationNode', foreignKey: 'locationNodeId' });
+CommunityEvent.belongsTo(Building, { as: 'building', foreignKey: 'buildingId' });
+CommunityEvent.hasMany(EventRsvp, { as: 'rsvps', foreignKey: 'eventId' });
+CommunityEvent.hasMany(Post, { as: 'photoPosts', foreignKey: 'eventId' });
+Post.belongsTo(Society, { foreignKey: 'societyId' });
+Post.belongsTo(User, { as: 'author', foreignKey: 'authorUserId' });
+Post.belongsTo(Unit, { as: 'authorUnit', foreignKey: 'authorUnitId' });
+Post.belongsTo(Group, { as: 'group', foreignKey: 'groupId' });
+Post.belongsTo(CommunityEvent, { as: 'event', foreignKey: 'eventId' });
+Post.hasMany(PostComment, { as: 'comments', foreignKey: 'postId' });
+Post.hasMany(PostReaction, { as: 'reactions', foreignKey: 'postId' });
+PostComment.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+PostComment.belongsTo(PostComment, { as: 'parent', foreignKey: 'parentCommentId' });
+PostComment.hasMany(PostComment, { as: 'replies', foreignKey: 'parentCommentId' });
+PostComment.belongsTo(User, { as: 'author', foreignKey: 'authorUserId' });
+PostComment.belongsTo(Unit, { as: 'authorUnit', foreignKey: 'authorUnitId' });
+PostComment.hasMany(PostReaction, { as: 'reactions', foreignKey: 'commentId' });
+PostReaction.belongsTo(Post, { as: 'post', foreignKey: 'postId' });
+PostReaction.belongsTo(PostComment, { as: 'comment', foreignKey: 'commentId' });
+PostReaction.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+PostReport.belongsTo(User, { as: 'target', foreignKey: 'targetUserId' });
+PostReport.belongsTo(User, { as: 'actor', foreignKey: 'actorUserId' });
+PostReport.belongsTo(PostReport, { as: 'sourceReport', foreignKey: 'sourceReportId' });
+EventRsvp.belongsTo(CommunityEvent, { as: 'event', foreignKey: 'eventId' });
+EventRsvp.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+EventRsvp.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+MarketplaceListing.belongsTo(Society, { foreignKey: 'societyId' });
+MarketplaceListing.belongsTo(User, { as: 'seller', foreignKey: 'sellerUserId' });
+MarketplaceListing.belongsTo(Unit, { as: 'sellerUnit', foreignKey: 'sellerUnitId' });
+GroupMember.belongsTo(Group, { as: 'group', foreignKey: 'groupId' });
+GroupMember.belongsTo(User, { as: 'user', foreignKey: 'userId' });
+GroupMember.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+LostFoundItem.belongsTo(Society, { foreignKey: 'societyId' });
+LostFoundItem.belongsTo(User, { as: 'reporter', foreignKey: 'reporterUserId' });
+LostFoundItem.belongsTo(User, { as: 'counterparty', foreignKey: 'counterpartyUserId' });
+LostFoundItem.belongsTo(LocationNode, { as: 'locationNode', foreignKey: 'locationNodeId' });
+
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
 export {
@@ -1131,6 +1197,16 @@ export {
   ScheduledReport,
   KpiSnapshot,
   ResidentPreference,
+  Group,
+  CommunityEvent,
+  Post,
+  PostComment,
+  PostReaction,
+  PostReport,
+  EventRsvp,
+  MarketplaceListing,
+  GroupMember,
+  LostFoundItem,
 };
 
 export async function closeDb(): Promise<void> {

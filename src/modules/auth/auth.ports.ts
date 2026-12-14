@@ -65,6 +65,8 @@ export interface AuthPorts {
   };
   /** Module 25 */
   residentApp: { onUserAnonymised(userId: number, t: Transaction): Promise<void> };
+  /** Module 26 (BR-26-67): reactions, blocks and pending group requests deleted; content stays as "Former resident". */
+  communityHooks: { onUserAnonymised(userId: number, t: Transaction): Promise<void> };
 }
 
 const noop = async () => {};
@@ -110,6 +112,7 @@ export const defaultPorts: AuthPorts = {
   residentsHooks: { onUserMobileChanged: noop, onUserAnonymised: noop },
   communicationHooks: { onSessionRevoked: noop, onUserAnonymised: noop },
   residentApp: { onUserAnonymised: noop },
+  communityHooks: { onUserAnonymised: noop },
 };
 
 let current: AuthPorts = defaultPorts;

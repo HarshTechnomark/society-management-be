@@ -100,6 +100,7 @@ export async function processAccountDeletions(): Promise<number> {
         await ports().residentsHooks.onUserAnonymised(u.id!, tx);
         await ports().communicationHooks.onUserAnonymised(u.id!, tx);
         await ports().residentApp.onUserAnonymised(u.id!, tx);
+        await ports().communityHooks.onUserAnonymised(u.id!, tx);
         const rows = await Session.findAll({
           where: { userId: u.id, revokedAt: null },
           transaction: tx,

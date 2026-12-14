@@ -244,10 +244,10 @@ describe('request schemas', () => {
 });
 
 describe('settings registry (section 7.3, BR-08-7)', () => {
-  it('declares 23 namespaces, unique keys of the form namespace.name, and defaults that pass their own schema', () => {
-    expect(SETTING_NAMESPACES).toHaveLength(23); // module 22 adds governance; module 23 documents, certificates, registers, rules, compliance
+  it('declares 24 namespaces, unique keys of the form namespace.name, and defaults that pass their own schema', () => {
+    expect(SETTING_NAMESPACES).toHaveLength(24); // module 22 adds governance; module 23 documents, certificates, registers, rules, compliance; module 26 community
     expect(new Set(SETTING_KEYS).size).toBe(SETTING_KEYS.length);
-    expect(SETTING_KEYS.length).toBe(230); // module 22: 29 governance keys; module 23: 16 keys (2.2)
+    expect(SETTING_KEYS.length).toBe(250); // module 22: 29 governance keys; module 23: 16 keys (2.2); module 26: 20 community keys (7.11)
     for (const k of SETTING_KEYS) {
       expect(k, k).toMatch(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/);
       const d = SETTINGS_REGISTRY[k]!;

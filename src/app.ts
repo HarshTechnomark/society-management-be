@@ -103,6 +103,7 @@ import { staffRoutes } from './modules/staff/staff.routes';
 import { vendorsRoutes } from './modules/vendors/vendors.routes';
 import { governanceRoutes } from './modules/governance/governance.routes';
 import { documentsRoutes } from './modules/documents/documents.routes';
+import { communityRoutes } from './modules/community/community.routes';
 
 /**
  * Express assembly. Order of the request pipeline: requestId > helmet/cors/cookies > appContext > csrf > auth > routes > error handler.
@@ -259,6 +260,7 @@ export function createApp(): Express {
   api.use(governanceRoutes); // module 22: /meetings, /resolutions, /action-items, /polls, /elections, /me/meetings, /me/action-items, /me/polls, /me/elections, /me/governance/home
   api.use(reportsRoutes); // module 24: /dashboards/today, /dashboards/kpis, /reports/* (catalogue, run, exports, saved, schedules, reconciliation), /platform/kpis/trend
   api.use(residentRoutes); // module 25: /me/home, /me/app-config, /me/preferences, /me/units, /me/active-unit, /me/search, /me/data-export*
+  api.use(communityRoutes); // module 26: /community/* (config; parts A feed and moderation, B events, C listings, groups, lost and found)
   // each module mounts its routes here: api.use('/societies', societyRoutes), ...
   app.use('/api/v1', api);
 

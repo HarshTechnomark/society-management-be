@@ -25,6 +25,7 @@ import { paymentsReports } from '../payments/payments.public';
 import { vendorReports } from '../vendors/vendors.public';
 import { complianceReports } from '../documents/documents.public';
 import { parkingReports } from '../parking/parking.public';
+import { communityReports } from '../community/community.public';
 import { ERR, LIMITS } from './reports.constants';
 
 /**
@@ -58,6 +59,8 @@ const defaults = {
   vendorReports,
   complianceReports,
   parkingReports,
+  // module 26 (8.24, BR-26-69): read by the community report set (`reports.standard_community_reports`, reserved in spec 24 section 17)
+  communityReports,
 };
 export type Readers = typeof defaults;
 type ReadersPatch = { [K in keyof Readers]?: Partial<Readers[K]> };
