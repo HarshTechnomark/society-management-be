@@ -360,6 +360,11 @@ export type GateEventType = (typeof GATE_EVENT_TYPES)[number];
 
 /** Module 01 file purposes used here (section 13). */
 export const FILE_PURPOSE = { visitorPhoto: 'VISITOR_PHOTO', evidence: 'SECURITY_EVIDENCE' } as const;
+/** Module 01 section 8 purpose table: types and size of the two gate purposes (enforced today by the dev upload, later by module 01). */
+export const GATE_FILE_RULES = {
+  VISITOR_PHOTO: { types: ['image/jpeg', 'image/webp'], maxBytes: 2 * 1024 * 1024 },
+  SECURITY_EVIDENCE: { types: ['image/jpeg', 'image/png', 'image/webp'], maxBytes: 5 * 1024 * 1024 },
+} as const;
 
 // ------------------------------------------------------------------ numbers of section 5
 export const LIMITS = {

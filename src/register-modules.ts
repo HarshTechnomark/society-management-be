@@ -11,6 +11,7 @@ import { wireReportsPorts } from './modules/reports/reports.wire';
 import { registerReports } from './modules/reports/reports.public';
 import { registerResident } from './modules/resident/resident.public';
 import { registerCommunity } from './modules/community/community.register';
+import { registerGateConsole } from './modules/gate-console/gate-console.register';
 import { registerResidents } from './modules/residents/residents.public';
 import { registerCommittee } from './modules/committee/committee.public';
 import { registerAccounts } from './modules/accounts/accounts.public';
@@ -62,4 +63,5 @@ export function registerModules(): void {
   registerReports(); // module 24: queue `reports`, export provider, purge handler, limit.scheduled_reports usage provider
   registerResident(); // module 25: queue `resident` (personal export, expiry), module 02 anonymisation hook
   registerCommunity(); // module 26: each part's jobs, templates, export provider, purge handler (order 190) and hooks
+  registerGateConsole(); // module 27: sync templates, export provider, purge handler (order 141), jobs on queue `gate`
 }

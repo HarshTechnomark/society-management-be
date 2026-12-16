@@ -1064,6 +1064,9 @@ describe('tenant isolation (T03-33, section 13)', () => {
       'POST /community/events/:id/rsvps/:rsvpId/cancel',
       'GET /community/events/:id/photos',
       'POST /community/events/:id/photos',
+      // module 27.1: another society's sync batch id is 404 NOT_FOUND; another society's deviceId filter is an empty list
+      // (tests/modules/gate-console/sync.admin.test.ts, T27-18)
+      'GET /security/sync-batches/:id',
     ]);
     const missing = listRoutes(app)
       .filter(r => (r.kind === 'society' || r.kind === 'platform') && /:[A-Za-z]+/.test(r.path))

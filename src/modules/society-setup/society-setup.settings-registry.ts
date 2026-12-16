@@ -35,6 +35,7 @@ export const SETTING_NAMESPACES = [
   'rules',
   'compliance',
   'community',
+  'console',
 ] as const;
 export type SettingNamespace = (typeof SETTING_NAMESPACES)[number];
 
@@ -66,6 +67,8 @@ const NS_PERMISSIONS: Record<SettingNamespace, { view: string; edit: string }> =
   compliance: { view: 'documents.documents.view', edit: 'documents.compliance.edit' },
   // module 26 (7.11)
   community: { view: 'community.posts.view', edit: 'community.posts.approve' },
+  // module 27 (2.3): guard console settings, edited from the admin Security screens
+  console: { view: 'security.guards.view', edit: 'security.guards.edit' },
 };
 const ASSET_PERMISSIONS = { view: 'vendors.assets.view', edit: 'vendors.assets.edit' };
 
@@ -1518,6 +1521,43 @@ const entries = [
     {
       readBy: '26',
     },
+  ),
+  // ---- module 27 (2.3): guard console
+  cfg.int('console.idleLockSeconds', 120, 30, 900, 'Seconds without a touch before the gate screen locks', {
+    readBy: '27',
+  }),
+  cfg.int('console.offlineMaxHours', 72, 12, 72, 'Hours the gate tablet works offline after its last sync', {
+    readBy: '27',
+  }),
+  cfg.bool(
+    'console.requireFullscreen',
+    true,
+    'The gate console works only in the installed app or fullscreen',
+    {
+      readBy: '27',
+    },
+  ),
+  cfg.json(
+    'console.emergencyContacts',
+    [] as { label: string; number: string }[],
+    z
+      .array(
+        z
+          .object({
+            label: z
+              .string('Enter a label')
+              .trim()
+              .min(2, 'At least 2 characters')
+              .max(40, 'At most 40 characters'),
+            number: z.string('Enter a number').regex(/^[0-9]{3,12}$/, 'Use 3 to 12 digits'),
+          })
+          .strict(),
+        'Enter a list of contacts',
+      )
+      .max(8, 'Enter at most 8 contacts'),
+    { maxItems: 8, item: { label: { minLength: 2, maxLength: 40 }, number: { pattern: '^[0-9]{3,12}$' } } },
+    'Emergency numbers shown on the gate console (offline SOS fallback)',
+    { readBy: '27' },
   ),
 ] as [string, SettingDef][];
 

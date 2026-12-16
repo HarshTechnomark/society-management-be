@@ -32,7 +32,7 @@ export const EXPORT_DROP: Partial<Record<GateTable, string[]>> = {
   visitors: ['mobileHash'],
   visitor_passes: ['codeHash', 'codeEnc', 'activeCodeKey', 'qrNonce'],
   guard_devices: ['guardPins', 'deviceTokenHash', 'pairingCodeHash'],
-  blacklist_entries: ['mobileHash', 'activeMobileKey'],
+  blacklist_entries: ['mobileHash', 'mobileEnc', 'activeMobileKey'],
   deliveries: ['collectCodeHash', 'collectCodeEnc'],
 };
 /** Columns exported masked (`98XXXXX678`). */

@@ -5,7 +5,7 @@ import { audit } from '../../utils/audit';
 import { AppError } from '../../utils/errors';
 import type { Ctx } from '../../types/context';
 import { AUDIT, ENTITY, ERR, FILE_PURPOSE, RT, roomGate, type BlacklistAction } from './gate.constants';
-import { maskLast4, mobileHash, normaliseMobile, normaliseVehicle } from './gate.crypto';
+import { encryptCode, maskLast4, mobileHash, normaliseMobile, normaliseVehicle } from './gate.crypto';
 import { gatePorts } from './gate.ports';
 import { assertBlacklistExpiry, assertBlacklistIdentity } from './gate.rules';
 import { emitAfterCommit, gateTx, lockRow, societyIdOf, softHook } from './gate.shared';
@@ -92,6 +92,7 @@ async function retireExpired(ctx: Ctx, row: BlacklistEntry, t: Transaction): Pro
   row.removedAt = now();
   row.removedBy = ctx.user?.id ?? null;
   row.removeReason = 'Expired';
+  row.mobileEnc = null;
   row.version += 1;
   await row.save({ transaction: t });
   await audit(
@@ -159,6 +160,7 @@ export async function addBlacklist(
           personName: body.personName ?? null,
           mobileHash: hash,
           mobileLast4: mobile ? mobile.slice(-4) : null,
+          mobileEnc: mobile ? encryptCode(mobile) : null,
           vehicleNumber: vehicle,
           action: body.action,
           reason: body.reason,
@@ -285,6 +287,7 @@ export async function removeBlacklist(ctx: Ctx, id: number, body: { reason: stri
     b.removedAt = now();
     b.removedBy = ctx.user?.id ?? null;
     b.removeReason = body.reason;
+    b.mobileEnc = null;
     b.version += 1;
     b.updatedBy = ctx.user?.id ?? null;
     await b.save({ transaction: t });

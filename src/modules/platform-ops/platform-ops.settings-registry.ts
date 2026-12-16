@@ -390,6 +390,23 @@ export const SETTINGS_REGISTRY = {
     schema: bool,
     readBy: '07',
   }),
+  // module 27 (2.3): guard console app versions (GET /gate/console/config `app`)
+  'gate.minAppVersion': def({
+    category: 'GENERAL',
+    type: 'STRING',
+    default: '1.0.0',
+    description: 'Oldest guard console version allowed to run; older consoles show an update card',
+    schema: z.string().regex(/^\d+\.\d+\.\d+$/, 'Use a version like 1.4.0'),
+    readBy: '27',
+  }),
+  'gate.latestAppVersion': def({
+    category: 'GENERAL',
+    type: 'STRING',
+    default: '1.0.0',
+    description: 'Newest guard console version; older consoles offer an update',
+    schema: z.string().regex(/^\d+\.\d+\.\d+$/, 'Use a version like 1.4.0'),
+    readBy: '27',
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS_REGISTRY;

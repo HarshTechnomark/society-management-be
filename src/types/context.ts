@@ -57,6 +57,16 @@ export interface RequestContext {
   supportGrant?: { id: number; scope: 'READ_ONLY' | 'READ_WRITE'; endsAt: Date };
   /** Module 03: role key used as `actorRole` in audit rows: society role key, platform role key, or `system`. */
   actorRoleKey?: string;
+  /**
+   * Module 27 relief attribution (BR-27-37): the session user who relayed an offline event recorded by another guard of the same device.
+   * `audit()` adds it to the row's `after` as `relayedBy`.
+   */
+  relayedBy?: number;
+  /**
+   * Module 27 (gate-console D19): true while an event is applied through `POST /gate/sync/batch`. Every such event was captured on the tablet's
+   * outbox, so module 17 treats it as offline for the BR-17-24 photo rule whatever its `deviceRecordedAt` age.
+   */
+  viaSyncBatch?: boolean;
 }
 
 /** The part of the context services need when no request exists (jobs, scripts). */
@@ -78,6 +88,8 @@ export type Ctx = Pick<RequestContext, 'requestId' | 'ip' | 'userAgent'> &
       | 'unitIds'
       | 'unitLinks'
       | 'actorRoleKey'
+      | 'relayedBy'
+      | 'viaSyncBatch'
     >
   >;
 

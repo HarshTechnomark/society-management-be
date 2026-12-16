@@ -9,6 +9,7 @@ import { ok } from '../../utils/response';
 import { devActivateMandate, devPayOrder, devProcessRefund, devSimulateOrder } from './dev.payments';
 import { devGenerateSettlement } from './dev.accounts';
 import { STAFF_DOCUMENT_MAX_BYTES, STAFF_DOCUMENT_TYPES } from '../staff/staff.constants';
+import { GATE_FILE_RULES } from '../gate/gate.constants';
 import { sampleStatementCsv } from '../accounts/accounts.statements.sample';
 
 /** Non-production only: the last messages the fake adapters recorded (module 01 section 8.9). */
@@ -78,6 +79,9 @@ devRoutes.get('/files/:id', (req, res, next) => {
 /** Module 01 purpose rules the dev upload already enforces (`400 FILE_TYPE_NOT_ALLOWED` / `400 FILE_TOO_LARGE`, module 01 section 8). */
 const DEV_PURPOSE_RULES: Record<string, { types: readonly string[]; maxBytes: number }> = {
   STAFF_DOCUMENT: { types: STAFF_DOCUMENT_TYPES, maxBytes: STAFF_DOCUMENT_MAX_BYTES }, // module 20 section 7.8
+  // module 17 / 27: visitor and parcel photos (2 MB, JPEG or WebP), incident, patrol and blacklist photos (5 MB)
+  VISITOR_PHOTO: GATE_FILE_RULES.VISITOR_PHOTO,
+  SECURITY_EVIDENCE: GATE_FILE_RULES.SECURITY_EVIDENCE,
 };
 
 /**

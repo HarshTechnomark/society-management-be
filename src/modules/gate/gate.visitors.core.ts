@@ -363,7 +363,11 @@ export async function createWalkIn(
     decidedByName: input.decidedByName,
     offline,
   });
-  if (photoRequiredFor(input.visitorType, s.capturePhoto, offline) && !input.photoFileId)
+  // BR-17-24: offline entries need no photo; an event relayed by the module 27 sync batch is always offline captured (gate-console D19)
+  if (
+    photoRequiredFor(input.visitorType, s.capturePhoto, offline || ctx.viaSyncBatch === true) &&
+    !input.photoFileId
+  )
     throw new UnprocessableError(ERR.photoRequired, 'Take a photo of the visitor', [
       { field: 'photoFileId', message: 'Required' },
     ]);

@@ -9,7 +9,11 @@ import {
 import { dateColumn, fkColumn, idColumn, timestampColumns } from './_columns';
 import type { BlacklistAction, BlacklistSubject, BlacklistStatus } from '../modules/gate/gate.constants';
 
-/** Module 17 section 7.12: a BLOCK or WATCH entry by mobile hash, vehicle number or name. The plain mobile is never stored; `activeMobileKey` and `activeVehicleKey` (generated) are not mapped. */
+/**
+ * Module 17 section 7.12: a BLOCK or WATCH entry by mobile hash, vehicle number or name. The plain mobile is never stored; `mobileEnc` (module 27
+ * fix, BR-27-48) is the mobile encrypted with `encryptCode`, read only by the gate bootstrap for `mobileHashOffline`. `activeMobileKey` and
+ * `activeVehicleKey` (generated) are not mapped.
+ */
 export class BlacklistEntry extends Model<
   InferAttributes<BlacklistEntry>,
   InferCreationAttributes<BlacklistEntry>
@@ -19,6 +23,7 @@ export class BlacklistEntry extends Model<
   declare personName: string | null;
   declare mobileHash: string | null;
   declare mobileLast4: string | null;
+  declare mobileEnc: CreationOptional<string | null>;
   declare vehicleNumber: string | null;
   declare action: BlacklistAction;
   declare reason: string;
@@ -46,6 +51,7 @@ export class BlacklistEntry extends Model<
         personName: { type: DataTypes.STRING(120), allowNull: true, defaultValue: null },
         mobileHash: { type: DataTypes.CHAR(64), allowNull: true, defaultValue: null },
         mobileLast4: { type: DataTypes.CHAR(4), allowNull: true, defaultValue: null },
+        mobileEnc: { type: DataTypes.STRING(120), allowNull: true, defaultValue: null },
         vehicleNumber: { type: DataTypes.STRING(12), allowNull: true, defaultValue: null },
         action: { type: DataTypes.STRING(6), allowNull: false },
         reason: { type: DataTypes.STRING(300), allowNull: false },

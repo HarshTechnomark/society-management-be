@@ -56,7 +56,7 @@ describe('GET /platform/settings (8.10)', () => {
       'DATA',
       'STATUS',
     ]);
-    expect(flat).toHaveLength(39);
+    expect(flat).toHaveLength(41);
     expect(flat.some(s => s.key === 'audit.archiveManifest')).toBe(false);
     expect(r.body.data.categories.SUPPORT.map((s: any) => s.key)).toEqual([
       'support.slaHours',
@@ -72,7 +72,7 @@ describe('GET /platform/settings (8.10)', () => {
       version: 1,
       updatedBy: null,
     });
-    expect(await PlatformSetting.count()).toBe(40);
+    expect(await PlatformSetting.count()).toBe(42);
   });
 
   it('T07-22 Platform Support cannot PATCH settings', async () => {
@@ -313,8 +313,8 @@ describe('PATCH /platform/settings (BR-07-48)', () => {
 
 describe('settings reader and wiring into modules 02, 05 and 06 (7.1, 8.13)', () => {
   it('the seeder inserts every missing key with its default and never overwrites', async () => {
-    expect((await seedPlatformSettings()).added).toBe(40);
-    expect(await PlatformSetting.count()).toBe(40);
+    expect((await seedPlatformSettings()).added).toBe(42);
+    expect(await PlatformSetting.count()).toBe(42);
     await PlatformSetting.update(
       { valueJson: 21 as never },
       { where: { settingKey: 'lifecycle.trialDays' } },

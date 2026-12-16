@@ -144,7 +144,7 @@ describe('ticket numbers and the settings registry', () => {
   it('every key has a default that passes its own schema, and the cross-key rules hold for the defaults', () => {
     for (const [key, def] of Object.entries(SETTINGS_REGISTRY))
       expect(def.schema.safeParse(def.default).success, key).toBe(true);
-    expect(Object.keys(SETTINGS_REGISTRY)).toHaveLength(40);
+    expect(Object.keys(SETTINGS_REGISTRY)).toHaveLength(42); // module 27: gate.minAppVersion, gate.latestAppVersion
     expect(crossKeyError(k => settingDef(k).default)).toBeNull();
     expect(settingDef('audit.archiveManifest').readOnly).toBe(true);
   });

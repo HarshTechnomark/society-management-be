@@ -318,6 +318,7 @@ export async function runPassExpiry(at: Date = now()): Promise<{ passes: number;
       row.status = 'REMOVED';
       row.removedAt = at;
       row.removeReason = 'EXPIRED';
+      row.mobileEnc = null;
       row.version += 1;
       await row.save({ transaction: t });
       await audit(

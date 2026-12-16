@@ -2,11 +2,20 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuditLog, BlacklistEntry, closeDb } from '../../../src/models';
 import { events } from '../../helpers/auth';
 import { idem } from '../../helpers/access';
-import { ceid, gateFile, gateHttp, gateWorld, resetGate, type GateWorld } from '../../helpers/gate';
+import {
+  ceid,
+  gateClient,
+  gateFile,
+  gateHttp,
+  gateWorld,
+  resetGate,
+  type GateWorld,
+} from '../../helpers/gate';
 import { gatePortCalls } from '../../../src/modules/gate/gate.ports';
 import { gateTx } from '../../../src/modules/gate/gate.shared';
 import { createWalkIn } from '../../../src/modules/gate/gate.visitors.core';
-import { mobileHash } from '../../../src/modules/gate/gate.crypto';
+import { decryptCode, mobileHash, offlineHash } from '../../../src/modules/gate/gate.crypto';
+import { addForStaff } from '../../../src/modules/gate/gate.blacklist.core';
 
 /** Part 17.3 admin blacklist (8.11.5, BR-17-52; T17-06 through the gate core, T17-37). */
 let w: GateWorld;
@@ -59,12 +68,16 @@ describe('blacklist CRUD', () => {
     });
     const row = (await BlacklistEntry.findByPk(r.body.data.id))!;
     expect(row.mobileHash).toBe(mobileHash(w.sid, '9811111111'));
+    // BR-27-48: an encrypted copy for the offline hash; never in the answer
+    expect(decryptCode(row.mobileEnc!)).toBe('9811111111');
+    expect(JSON.stringify(r.body)).not.toMatch(/mobileEnc|9811111111/);
     const audit = await AuditLog.findOne({
       where: { action: 'gate.blacklist_entry.created', entityId: String(row.id) },
     });
     expect(JSON.stringify(audit!.after)).toContain('1111');
     expect(JSON.stringify(audit!.after)).not.toContain(row.mobileHash!);
     expect(JSON.stringify(audit!.after)).not.toContain('9811111111');
+    expect(JSON.stringify(audit!.after)).not.toContain(row.mobileEnc!);
     expect(gatePortCalls.find(c => c.fn === 'staff.onBlacklistChanged')?.input).toMatchObject({
       mobile: '9811111111',
       entryId: row.id,
@@ -159,7 +172,10 @@ describe('blacklist CRUD', () => {
     gatePortCalls.length = 0;
     const again = await add({ mobile: '9822222222', action: 'WATCH', reason: 'Watch after the ban' });
     expect(again.status, JSON.stringify(again.body)).toBe(201);
-    expect((await BlacklistEntry.findByPk(exp.body.data.id))!.status).toBe('REMOVED');
+    const retired = (await BlacklistEntry.findByPk(exp.body.data.id))!;
+    expect(retired.status).toBe('REMOVED');
+    expect(retired.mobileEnc).toBeNull(); // the encrypted copy goes with the entry
+    expect((await BlacklistEntry.findByPk(again.body.data.id))!.mobileEnc).not.toBeNull();
     expect(
       gatePortCalls
         .filter(c => c.fn === 'staff.onBlacklistChanged')
@@ -185,5 +201,46 @@ describe('blacklist CRUD', () => {
         })
       ).body.code,
     ).toBe('BLACKLIST_ENTRY_NOT_FOUND');
+  });
+
+  it('BR-27-48 bootstrap: every mobile entry has mobileHashOffline, also for a number that never visited; removed entries lose the copy', async () => {
+    const block = await add({
+      personName: 'Never Visited',
+      mobile: '9833300099',
+      action: 'BLOCK',
+      reason: 'Fights at the gate',
+    });
+    const watch = await add({ mobile: '9833300088', action: 'WATCH', reason: 'Asks for money' });
+    const vehicleOnly = await add({
+      vehicleNumber: 'MH12ZZ0001',
+      action: 'BLOCK',
+      reason: 'Hit the barrier',
+    });
+    expect([block.status, watch.status, vehicleOnly.status]).toEqual([201, 201, 201]);
+    const staff = await gateTx(t =>
+      addForStaff(
+        w.admin,
+        { personType: 'STAFF', personId: 1, name: 'Old Cleaner', mobile: '9833300077', reason: 'Theft' },
+        t,
+      ),
+    );
+    const gate = await gateClient(w, w.guardId, 'GATE', { device: true });
+    const b = await gate('get', '/gate/bootstrap');
+    expect(b.status, JSON.stringify(b.body)).toBe(200);
+    const d = b.body.data;
+    const hashOf = (id: number) => d.blacklist.find((x: { id: number }) => x.id === id)?.mobileHashOffline;
+    expect(hashOf(block.body.data.id)).toBe(offlineHash(d.offlineSalt, '9833300099'));
+    expect(hashOf(watch.body.data.id)).toBe(offlineHash(d.offlineSalt, '9833300088'));
+    expect(hashOf(staff.entryId)).toBe(offlineHash(d.offlineSalt, '9833300077'));
+    expect(hashOf(vehicleOnly.body.data.id)).toBeNull();
+    const raw = JSON.stringify(b.body);
+    expect(raw).not.toMatch(/9833300099|9833300088|9833300077|mobileEnc/);
+
+    const rm = await http.admin('post', `/visitors/blacklist/${block.body.data.id}/remove`, {
+      reason: 'Apologised',
+      version: 1,
+    });
+    expect(rm.status, JSON.stringify(rm.body)).toBe(200);
+    expect((await BlacklistEntry.findByPk(block.body.data.id))!.mobileEnc).toBeNull();
   });
 });

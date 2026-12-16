@@ -6,7 +6,7 @@ import { NotFoundError, UnprocessableError } from '../../utils/errors';
 import type { Ctx } from '../../types/context';
 import { entitlements } from '../subscriptions/subscriptions.public';
 import { AUDIT, ENT, ENTITY, ERR, NOTIFY, PERM, RT, roomGate } from './gate.constants';
-import { maskLast4, mobileHash, normaliseMobile, normaliseVehicle } from './gate.crypto';
+import { encryptCode, maskLast4, mobileHash, normaliseMobile, normaliseVehicle } from './gate.crypto';
 import { nameKey } from './gate.rules';
 import { emitAfterCommit, notifyAfterCommit, societyIdOf } from './gate.shared';
 import type { BlacklistMatch, GateSite } from './gate.types';
@@ -183,6 +183,7 @@ export async function addForStaff(
       personName: input.name.trim().slice(0, 120),
       mobileHash: hash,
       mobileLast4: mobile.slice(-4),
+      mobileEnc: encryptCode(mobile),
       vehicleNumber: null,
       action: 'BLOCK',
       reason: input.reason.slice(0, 300),
@@ -233,6 +234,7 @@ export async function lift(ctx: Ctx, entryId: number, reason: string, t: Transac
   row.removedAt = now();
   row.removedBy = ctx.user?.id ?? null;
   row.removeReason = reason.slice(0, 300);
+  row.mobileEnc = null;
   row.version += 1;
   await row.save({ transaction: t });
   await audit(

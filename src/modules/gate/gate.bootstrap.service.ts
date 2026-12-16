@@ -97,8 +97,11 @@ export async function bootstrap(ctx: Ctx, site: GateSite, q: { since?: string })
         attributes: ['id'],
       })
     : [];
-  // the plain mobile is never stored on a blacklist row; it is known when the person visited before (same HMAC on `visitors`)
-  const hashes = blRows.map(b => b.mobileHash).filter((x): x is string => !!x);
+  // BR-27-48: the mobile comes from `mobileEnc` (encrypted on create); rows from before that column fall back to a visitor with the same HMAC
+  const hashes = blRows
+    .filter(b => !b.mobileEnc)
+    .map(b => b.mobileHash)
+    .filter((x): x is string => !!x);
   const known = hashes.length
     ? await Visitor.findAll({
         where: { societyId, mobileHash: { [Op.in]: hashes }, mobile: { [Op.ne]: null } },
@@ -106,6 +109,17 @@ export async function bootstrap(ctx: Ctx, site: GateSite, q: { since?: string })
       })
     : [];
   const mobileOf = new Map(known.map(v => [v.mobileHash!, v.mobile!]));
+  const blMobile = (b: BlacklistEntry): string | null => {
+    if (b.mobileEnc) {
+      try {
+        return decryptCode(b.mobileEnc);
+      } catch (err) {
+        logger.warn({ err, blacklistEntryId: b.id }, 'gate bootstrap blacklist mobile unreadable');
+        return null;
+      }
+    }
+    return b.mobileHash ? (mobileOf.get(b.mobileHash) ?? null) : null;
+  };
 
   const inside = await VisitorEntry.findAll({
     where: { societyId, status: 'INSIDE' },
@@ -183,8 +197,7 @@ export async function bootstrap(ctx: Ctx, site: GateSite, q: { since?: string })
     blacklist: blRows.map(b => ({
       id: b.id,
       action: b.action,
-      mobileHashOffline:
-        b.mobileHash && mobileOf.has(b.mobileHash) ? offlineHash(salt, mobileOf.get(b.mobileHash)!) : null,
+      mobileHashOffline: (m => (m ? offlineHash(salt, m) : null))(blMobile(b)),
       mobileLast4: b.mobileLast4,
       vehicleNumber: b.vehicleNumber,
       personName: b.personName,

@@ -240,7 +240,7 @@ describe('seed (7.8, part 1)', () => {
     await memberUser(sky, 'treasurer', { name: 'Meera Iyer' });
     await memberUser(green, 'treasurer', { name: 'Ritu Agarwal' });
     await memberUser(tulip, 'chairman', { name: 'Kavita Rao' });
-    expect((await seedSettings()).added).toBe(40);
+    expect((await seedSettings()).added).toBe(42); // module 27 adds 2 gate.* keys
     const first = await seedDemoTickets();
     expect(first.created).toHaveLength(6);
     const rows = await PlatformTicket.findAll({ order: [['id', 'ASC']] });

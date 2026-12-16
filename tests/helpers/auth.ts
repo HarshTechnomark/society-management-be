@@ -139,6 +139,8 @@ export async function resetAll(): Promise<void> {
     'slot_allotments',
     'vehicles',
     'parking_slots',
+    // module 27 (TRUNCATE: references module 17's guard_devices)
+    'offline_sync_batches',
     // module 17 (TRUNCATE: the tables reference each other)
     'patrol_scans',
     'patrol_rounds',

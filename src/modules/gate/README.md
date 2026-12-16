@@ -167,6 +167,13 @@ Spec 8.5, 8.7.1 to 8.7.3 and the gate return of 8.7.4, 8.12; BR-17-14 to 27, 31 
 
 **Status 17.2 visitors: DONE.** Files `gate.gatevisitors.{validation,service,controller,routes,events}.ts` (the 8.5 routes, `gateVisitorSchemas`, the 8.12.3 visitor, pass and delivery event handlers), tests `gate.gatevisitors.{routes,events}.test.ts`. `gateQuerySchemas` there also carries the delivery, bootstrap, summary and unknown-vehicle queries, and `reportUnknownVehicle` stays in `gate.gatevisitors.service.ts`, for the deliveries half to import.
 
+**Module 27 fix (BR-27-48, bootstrap `blacklist[].mobileHashOffline`).** `blacklist_entries.mobileEnc` (migration `20261230000200`) keeps the
+normalised mobile encrypted with `encryptCode` (AES-256-GCM, HKDF(GATE_CODE_KEY,'enc')). It is written by `addBlacklist` and `addForStaff`, set to
+NULL when the entry is removed (admin remove, expiry retire, `blacklist.lift`, the expiry job), and left out of exports, DTOs, audit and logs.
+`GET /gate/bootstrap` now gives every ACTIVE BLOCK or WATCH entry with a mobile `mobileHashOffline = SHA-256(offlineSalt + ':' + mobile)`, also
+for a number that never visited. Rows created before the column have `mobileEnc = NULL` and keep the old fallback (a visitor with the same
+`mobileHash`); their number cannot be recovered from the one-way hash, so no data migration fills them.
+
 ### 17.3 resident visitors, passes and the admin visitor log (prefix `gate.me`, `gate.admin`)
 
 Spec 8.10, 8.11, 8.7.4 resident and admin rows; BR-17-19, 27 to 30, 52, 59. Routes:

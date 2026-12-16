@@ -523,6 +523,7 @@ export async function seedGateDemo(): Promise<GateSeedReport> {
         personName: 'Unknown salesman',
         mobileHash: mobileHash(sid, '9876500021'),
         mobileLast4: '0021',
+        mobileEnc: encryptCode('9876500021'),
         vehicleNumber: null,
         action: 'BLOCK',
         reason: 'Theft attempt in 2025',

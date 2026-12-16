@@ -41,9 +41,9 @@ describe('GET /society/settings (8.4)', () => {
   it('returns every viewable key with its default, version 0 and rules; hides keys written elsewhere', async () => {
     const { c } = await setupSociety();
     const { items, item } = await read(c);
-    // 250 keys (185 + 29 governance, module 22 + 16 documents / certificates / registers / rules / compliance, module 23
-    // + 20 community, module 26) minus visitors.patrolPlans (hidden, editVia MODULE17)
-    expect(items.length).toBe(249);
+    // 254 keys (185 + 29 governance, module 22 + 16 documents / certificates / registers / rules / compliance, module 23
+    // + 20 community, module 26 + 4 console, module 27) minus visitors.patrolPlans (hidden, editVia MODULE17)
+    expect(items.length).toBe(253);
     expect(items.some(i => i.key === 'visitors.patrolPlans')).toBe(false);
     expect(item('billing.dueDays')).toMatchObject({
       namespace: 'billing',

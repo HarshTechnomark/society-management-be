@@ -158,6 +158,7 @@ r.get(
 );
 r.post(
   '/gate/parking/violations',
+  routeMeta({ suspended: 'allow' }), // module 27 lane B (8.9, section 17): open while the society is suspended
   society(),
   can(PERM.gateVehiclesCreate),
   gateDevice(),

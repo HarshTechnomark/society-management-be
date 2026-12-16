@@ -192,6 +192,7 @@ import { EventRsvp } from './event-rsvp.model';
 import { MarketplaceListing } from './marketplace-listing.model';
 import { GroupMember } from './group-member.model';
 import { LostFoundItem } from './lost-found-item.model';
+import { OfflineSyncBatch } from './offline-sync-batch.model';
 
 /** The one Sequelize connection. Each module adds its model file here and calls its `associate`. */
 const u = new URL(env().DATABASE_URL);
@@ -400,6 +401,7 @@ const models = {
   MarketplaceListing,
   GroupMember,
   LostFoundItem,
+  OfflineSyncBatch,
   ApprovalRule,
   ApprovalRequest,
   ApprovalAction,
@@ -1011,6 +1013,11 @@ LostFoundItem.belongsTo(Society, { foreignKey: 'societyId' });
 LostFoundItem.belongsTo(User, { as: 'reporter', foreignKey: 'reporterUserId' });
 LostFoundItem.belongsTo(User, { as: 'counterparty', foreignKey: 'counterpartyUserId' });
 LostFoundItem.belongsTo(LocationNode, { as: 'locationNode', foreignKey: 'locationNodeId' });
+// module 27 (7.1)
+OfflineSyncBatch.belongsTo(Society, { foreignKey: 'societyId' });
+OfflineSyncBatch.belongsTo(GuardDevice, { foreignKey: 'deviceId' });
+GuardDevice.hasMany(OfflineSyncBatch, { foreignKey: 'deviceId' });
+OfflineSyncBatch.belongsTo(User, { as: 'sender', foreignKey: 'createdBy' });
 
 /** All models, filled in as modules add them. */
 export const db = { sequelize, ...models };
@@ -1207,6 +1214,7 @@ export {
   MarketplaceListing,
   GroupMember,
   LostFoundItem,
+  OfflineSyncBatch,
 };
 
 export async function closeDb(): Promise<void> {
