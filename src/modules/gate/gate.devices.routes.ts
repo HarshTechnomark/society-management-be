@@ -30,8 +30,12 @@ r.post(
   validate({ body: s.pair }),
   c.pair,
 );
+// Allowed while SUSPENDED: a liveness keep-alive (no audit, no business data). `gate:device-offline-check` is a
+// `safety` job that runs while SUSPENDED, the batch route and shift login are allowed (BR-27-40, 17 8.1), so a
+// blocked heartbeat would raise false `gate.device_offline` alerts and leave the console without serverTime.
 r.post(
   '/gate/devices/heartbeat',
+  routeMeta({ suspended: 'allow' }),
   society(),
   can(PERM.gateVisitorsView),
   gateDevice(),

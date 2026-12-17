@@ -211,6 +211,22 @@ describe('8.25 check-out and BR-19-33 overstay fee', () => {
     }
   });
 
+  it('module 27 lane B GUEST_PARKING_CHECK_OUT: an optional Idempotency-Key replays the first answer; another body with the key is 409', async () => {
+    const r = await checkIn(await guestBody({ regNo: 'GJ01CD2750' }));
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const path = `/gate/parking/guest-sessions/${r.body.data.id}/check-out`;
+    const key = { 'Idempotency-Key': '27500000-0000-4000-8000-000000000019' };
+    const out = await w.guard('post', path, { version: 1 }, { headers: key });
+    expect(out.status, JSON.stringify(out.body)).toBe(200);
+    expect(out.body.data).toMatchObject({ status: 'ENDED', version: 2 });
+    // the console resends the same item (same key, same stale version): replay, not 409 STALE_VERSION
+    const replay = await w.guard('post', path, { version: 1 }, { headers: key });
+    expect([replay.status, replay.headers['idempotent-replay']]).toEqual([200, 'true']);
+    expect(replay.body).toEqual(out.body);
+    const reused = await w.guard('post', path, {}, { headers: key });
+    expect([reused.status, reused.body.code]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
+  });
+
   it('T19-38 suspended: check-out still works (fee skipped, audited); check-in is 423; admin check-out; a SCHEDULED row is INVALID_STATE', async () => {
     await setSetting(w.sid, 'parking.guestOverstayFeePerHourPaise', 5000);
     const r = await checkIn(await guestBody({ hours: 1 }));

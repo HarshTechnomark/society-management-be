@@ -198,3 +198,19 @@ Rules worth knowing:
 Production wires parts 2 and 3 to the engine (`wireApprovalsPorts()`: `realPart2Approvals`, `realPart3Approvals`). The
 placeholders (`approvalStub`, `approvalStore`) and their decide helpers stay only for this module's own tests; the development
 route `/dev/approvals` that used them is gone.
+
+## Module 27.5 changes (guard console)
+
+- Every `/gate/*` route of this module now runs module 17's `gateDevice()` after the permission (spec 09 section 17): `GET
+/gate/move-requests`, `POST /gate/move-requests/:id/start|complete`, `GET /gate/renovation-permits` (`401 DEVICE_NOT_PAIRED` without the
+  `sa_gate_device` cookie). The test helper `guardOf` signs the guard in with a paired device.
+- `GET /gate/move-requests` items also carry `version` (start and complete need it); `moveRequests.listForGate` keeps the spec shape.
+- `POST /gate/move-requests/:id/start|complete` answer the gate item (`gateMoveDto`: the list item plus `startedAt`, `completedAt`), never the
+  admin DTO (gate pass code, dues, deposit, requester, mover mobile), and accept an optional `Idempotency-Key` (`idempotencyWhenKeyed`).
+- Full contract: `src/modules/gate-console/README.md` section 9.7.
+
+## Module 27.6 changes (guard console)
+
+- `GET /gate/sos/:sosId/emergency-profiles` now runs module 17's `gateDevice()` after the permission (spec 09 section 17; 27.5 had missed
+  it) and answers `Cache-Control: no-store` (online only, never cached). A place SOS (no flat) still answers `404 SOS_NOT_FOUND`.
+- Contract for the console: `src/modules/gate-console/README.md` section 10.3.

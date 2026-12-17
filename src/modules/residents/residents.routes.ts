@@ -12,6 +12,7 @@ import { residentController as c } from './residents.controller';
 import { residentSchemas as s } from './residents.validation';
 import { FEATURE as F } from './residents.constants';
 import { part3Routes } from './residents.part3.routes';
+import { gateDevice } from '../gate/gate.middleware';
 
 /**
  * Module 09 routes, part 1 (section 8.1): residents, unit links, documents, import and export, flats, timeline and
@@ -225,6 +226,11 @@ r.get(
   c.docUrl,
 );
 
+const noStore: RequestHandler = (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+};
+
 // ---- pets register and SOS cards
 r.get(
   '/pets',
@@ -246,8 +252,10 @@ r.get(
   '/gate/sos/:sosId/emergency-profiles',
   society(),
   can('gate.sos.create'),
+  gateDevice(), // spec 09 section 17 and spec 27 2.1: every /gate/* route runs module 17's paired-device check (403 first, then 401)
   feature(F.emergency, read),
   validate({ params: s.sosParam }),
+  noStore, // BR-27-46 / BR-27-67: online only, never cached (unmasked contacts and medical notes)
   c.sosProfiles,
 );
 

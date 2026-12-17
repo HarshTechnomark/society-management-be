@@ -1,19 +1,20 @@
 import { Op, type WhereOptions } from 'sequelize';
 import { AuditLog, SosAlert, User, sequelize } from '../../models';
 import { now } from '../../lib/clock';
-import { NotFoundError } from '../../utils/errors';
+import { AppError, NotFoundError } from '../../utils/errors';
 import { pageMeta, type PageMeta } from '../../utils/pagination';
 import type { Ctx } from '../../types/context';
 import {
   AUDIT,
   ENTITY,
   ERR,
+  LIMITS,
   SOS_OPEN,
   type SosCategory,
   type SosOutcome,
   type SosStatus,
 } from './gate.constants';
-import { nodeNames, societyIdOf, unitLabels, userNames } from './gate.shared';
+import { actionReplayOf, nodeNames, societyIdOf, unitLabels, userNames } from './gate.shared';
 import {
   acknowledgeSos,
   cancelSos,
@@ -136,8 +137,32 @@ export async function raise(
 ): Promise<SosRaiseResult> {
   return sequelize.transaction(t => raiseSos(ctx, { via, site }, body, t));
 }
-export async function acknowledge(ctx: Ctx, id: number) {
-  const s = await sequelize.transaction(t => acknowledgeSos(ctx, id, t));
+/**
+ * 27.6 replay of an online SOS action (BR-17-57): the console sends `clientEventId` on acknowledge and resolve, and may resend the same request
+ * after a lost answer, or later as a batch event. The first call stores the id in its audit row; a repeat on the same alert answers the alert
+ * as it is now (`200`) instead of `409 SOS_ALREADY_ACKNOWLEDGED` / `INVALID_STATE`; the same id on another alert is `409 CLIENT_EVENT_CONFLICT`.
+ */
+async function actionReplay(ctx: Ctx, action: string, id: number, clientEventId: string | null | undefined) {
+  if (!clientEventId) return null;
+  const societyId = societyIdOf(ctx);
+  const since = new Date(now().getTime() - (LIMITS.offlineMaxHours + 24) * 3_600_000);
+  const prior = await actionReplayOf(societyId, action, clientEventId, since);
+  if (!prior) return null;
+  if (prior.entityId !== id)
+    throw new AppError(409, ERR.clientEventConflict, 'This event was already applied to another SOS', [
+      { field: 'clientEventId', message: 'Used for another SOS' },
+    ]);
+  const s = await SosAlert.findOne({ where: { id, societyId } });
+  if (!s) throw new NotFoundError(ERR.sosNotFound, 'SOS not found');
+  return sosDtoOf(s);
+}
+
+export async function acknowledge(ctx: Ctx, id: number, clientEventId?: string | null) {
+  const replay = await actionReplay(ctx, AUDIT.sosAcknowledged, id, clientEventId);
+  if (replay) return replay;
+  const s = await sequelize.transaction(t =>
+    acknowledgeSos(ctx, id, t, { clientEventId: clientEventId ?? null }),
+  );
   return sosDtoOf(s);
 }
 export async function responder(ctx: Ctx, id: number, status: 'ON_THE_WAY' | 'REACHED') {
@@ -149,6 +174,8 @@ export async function resolve(
   id: number,
   body: { outcome: SosOutcome; note: string; createIncident?: boolean; clientEventId?: string },
 ) {
+  const replay = await actionReplay(ctx, AUDIT.sosResolved, id, body.clientEventId);
+  if (replay) return replay;
   const s = await sequelize.transaction(t =>
     resolveSos(
       ctx,
@@ -187,7 +214,15 @@ export async function activeForGate(societyId: number) {
   );
   const out = [];
   for (const s of rows)
-    out.push({ ...(await sosItem(s)), raisedByMobile: mobiles.get(s.raisedByUserId) ?? null });
+    out.push({
+      ...(await sosItem(s)),
+      raisedByMobile: mobiles.get(s.raisedByUserId) ?? null,
+      // 27.6 (additive): the console shows the responder buttons only to the acknowledging guard (BR-17-43) and the raiser's channel
+      raisedVia: s.raisedVia,
+      acknowledgedByUserId: s.acknowledgedByUserId,
+      acknowledgedAt: s.acknowledgedAt,
+      responderUpdatedAt: s.responderUpdatedAt,
+    });
   return out;
 }
 

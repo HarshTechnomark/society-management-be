@@ -4,6 +4,7 @@ import { drainQueues } from '../../../src/lib/queue';
 import { approvalStub, rejectRequest } from '../../../src/modules/residents/residents.public';
 import { systemCtx } from '../../../src/types/context';
 import { as, login, memberUser } from '../../helpers/access';
+import { gateDeviceRow } from '../../helpers/gate';
 import { makeUser } from '../../helpers/auth';
 import {
   activeTenancy,
@@ -126,7 +127,8 @@ describe('T09-46 tenant isolation for tenancies, join requests and moves', () =>
       expect(r.body.code, `${m} ${path}`).toBe(code);
     }
     const guard = await memberUser(a.society, 'guard', { name: 'Guard A' });
-    const gc = as(await login(guard, { app: 'GATE' }), 'GATE');
+    const { token } = await gateDeviceRow(a.society.id!); // the /gate/* routes need the paired-device cookie (spec 09 section 17)
+    const gc = as({ ...(await login(guard, { app: 'GATE' })), sa_gate_device: token }, 'GATE');
     for (const act of ['start', 'complete']) {
       const r = await gc(
         'post',

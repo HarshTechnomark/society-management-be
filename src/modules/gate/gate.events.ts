@@ -15,6 +15,7 @@ import { actionReplayOf, isDeferred, notFound, withEventHash, type PriorAction }
 import { acknowledgeSos, raiseSos, resolveSos } from './gate.sos.core';
 import type { GateEvent, GateEventResult, GateSite } from './gate.types';
 import { gateVisitorEventHandlers as gv } from './gate.gatevisitors.events';
+import { gateSafetyEventHandlers as gs } from './gate.safety.events';
 import {
   cancelEntry,
   checkInEntry,
@@ -149,6 +150,11 @@ export function registerFoundationEventHandlers(): void {
   registerGateEventHandler('PATROL_SCAN', patrolScanEvent); // 17.1
   registerGateEventHandler('KEY_ISSUE', keyIssueHandler); // part 17.4
   registerGateEventHandler('KEY_RETURN', keyReturnHandler); // part 17.4
+  // 27.6: the safety events validate their payload with the online route's Zod schema; SOS actions resolve `targetClientEventId`
+  registerGateEventHandler('SOS_RAISE', gs.SOS_RAISE);
+  registerGateEventHandler('SOS_ACK', gs.SOS_ACK);
+  registerGateEventHandler('SOS_RESOLVE', gs.SOS_RESOLVE);
+  registerGateEventHandler('INCIDENT_CREATE', gs.INCIDENT_CREATE);
 }
 
 /**
@@ -174,10 +180,10 @@ const ACTION_TARGET: Partial<Record<GateEventType, { model: ModelStatic<Model>; 
     VISITOR_ENTRY_CHECK_IN: { model: VisitorEntry, byClientEventId: true },
     VISITOR_ENTRY_EXIT: { model: VisitorEntry, byClientEventId: true },
     VISITOR_ENTRY_CANCEL: { model: VisitorEntry, byClientEventId: true },
-    DELIVERY_COLLECT: { model: Delivery, byClientEventId: false },
-    DELIVERY_RETURN: { model: Delivery, byClientEventId: false },
-    SOS_ACK: { model: SosAlert, byClientEventId: false },
-    SOS_RESOLVE: { model: SosAlert, byClientEventId: false },
+    DELIVERY_COLLECT: { model: Delivery, byClientEventId: true },
+    DELIVERY_RETURN: { model: Delivery, byClientEventId: true },
+    SOS_ACK: { model: SosAlert, byClientEventId: true },
+    SOS_RESOLVE: { model: SosAlert, byClientEventId: true },
     KEY_RETURN: { model: KeyRegisterEntry, byClientEventId: true },
   };
 

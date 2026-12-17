@@ -410,8 +410,17 @@ export async function shiftLogin(
         startedAt: cur.startedAt,
       },
       me: { id: input.userId, name: gctx.user!.name },
+      // 8.4.3 `{ fromShiftId, fromGuard }` plus the summary the incoming guard reads before acknowledging (module 27 US-27-13, F22)
       pendingHandover: pending
-        ? { fromShiftId: pending.id, fromGuard: fromName?.get(pending.guardUserId) ?? 'Guard' }
+        ? {
+            fromShiftId: pending.id,
+            fromGuard: fromName?.get(pending.guardUserId) ?? 'Guard',
+            endedAt: pending.endedAt,
+            handoverNote: pending.handoverNote,
+            handoverChecklist: pending.handoverChecklist,
+            handoverSnapshot: pending.handoverSnapshot,
+            handedToMe: pending.handoverToUserId === input.userId,
+          }
         : null,
     };
   });

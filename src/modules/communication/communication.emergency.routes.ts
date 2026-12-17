@@ -1,10 +1,11 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { validate } from '../../middlewares/validate.middleware';
 import { idempotency } from '../../middlewares/idempotency.middleware';
 import { rateLimit } from '../../middlewares/rateLimit.middleware';
 import { societyMiddleware } from '../../middlewares/society.middleware';
 import { anyActiveMember, requirePermission as can } from '../../middlewares/permission.middleware';
 import { routeMeta } from '../societies/societies.guard';
+import { gateDevice } from '../gate/gate.middleware';
 import { PERM } from './communication.constants';
 import { emergencyController as c } from './communication.emergency.controller';
 import { emergencySchemas as s } from './communication.emergency.validation';
@@ -18,6 +19,10 @@ const r = emergencyRoutes;
 const society = () => societyMiddleware();
 const open = () => routeMeta({ suspended: 'allow' });
 const viewers = [PERM.emergencyCreate, PERM.incidentsView];
+const noStore: RequestHandler = (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+};
 
 r.post(
   '/emergency-broadcasts',
@@ -81,12 +86,23 @@ r.post(
   c.attend,
 );
 r.get('/me/emergency-broadcasts/active', society(), anyActiveMember(), c.active('me'));
-r.get('/gate/emergency-broadcasts/active', society(), can(PERM.gateSosCreate), c.active('gate'));
+// Gate routes (guard console). Spec 27 2.1 and 8: every gate route needs the GATE session plus the paired-device cookie (module 17 BR-17-1
+// `gateDevice`, after the permission: 403 first, then 401). Online only and never cached (spec 27 BR-27-46): `Cache-Control: no-store`.
+r.get(
+  '/gate/emergency-broadcasts/active',
+  society(),
+  can(PERM.gateSosCreate),
+  gateDevice(),
+  noStore,
+  c.active('gate'),
+);
 r.get(
   '/gate/emergency-broadcasts/:id/roll-call',
   society(),
   can(PERM.gateSosCreate),
+  gateDevice(),
   validate({ params: s.idParam, query: s.rollCall }),
+  noStore,
   c.rollCall(true),
 );
 r.post(
@@ -94,6 +110,7 @@ r.post(
   open(),
   society(),
   can(PERM.gateSosCreate),
+  gateDevice(),
   validate({ params: s.idParam, body: s.response }),
   idempotency(),
   c.respond('GATE'),

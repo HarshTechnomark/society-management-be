@@ -1290,6 +1290,11 @@ export async function patchMove(
 
 // ------------------------------------------------------------------ gate (8.15, 8.22)
 export async function listForGate(societyId: number, date: string) {
+  return (await gateRows(societyId, date)).map(({ version: _v, ...item }) => item);
+}
+
+/** Rows of `listForGate` plus `version` (the gate route needs it for start and complete, which require `version`). */
+async function gateRows(societyId: number, date: string) {
   const rows = await MoveRequest.findAll({
     where: { societyId, moveDate: date, status: { [Op.in]: ['APPROVED', 'IN_PROGRESS'] } },
     order: [
@@ -1317,7 +1322,31 @@ export async function listForGate(societyId: number, date: string) {
     helperCount: m.helperCount,
     itemsNote: m.itemsNote,
     status: m.status as 'APPROVED' | 'IN_PROGRESS',
+    version: m.version,
   }));
+}
+
+/**
+ * Guard console answer of `POST /gate/move-requests/:id/start|complete`: the `GET /gate/move-requests` item plus `version`, `startedAt` and
+ * `completedAt`. The admin DTO carries the gate pass code, dues, deposit, requester name and mover mobile, which the gate never needs (BR-27-67).
+ */
+export function gateMoveDto(d: Awaited<ReturnType<typeof moveDtos>>[number]) {
+  return {
+    id: d.id,
+    unitLabel: d.unitLabel,
+    type: d.type,
+    slotStart: d.slotStart,
+    slotEnd: d.slotEnd,
+    liftLabel: d.liftLabel,
+    vehicleNumber: d.vehicleNumber,
+    moverCompany: d.moverCompany,
+    helperCount: d.helperCount,
+    itemsNote: d.itemsNote,
+    status: d.status,
+    version: d.version,
+    startedAt: d.startedAt,
+    completedAt: d.completedAt,
+  };
 }
 
 export async function gateList(societyId: number, date: string | undefined) {
@@ -1325,7 +1354,7 @@ export async function gateList(societyId: number, date: string | undefined) {
   const d = date ?? today;
   if (d < addDaysYmd(today, -1) || d > addDaysYmd(today, 7))
     throw rule(422, 'VALIDATION_FAILED', 'The date must be from yesterday to 7 days ahead', 'date');
-  return listForGate(societyId, d);
+  return gateRows(societyId, d);
 }
 
 // ------------------------------------------------------------------ jobs

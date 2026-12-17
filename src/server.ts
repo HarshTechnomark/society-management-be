@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app';
 import { env } from './lib/env';
+import { applyServerTimeouts } from './lib/http-server';
 import { logger } from './lib/logger';
 import { closeDb, sequelize } from './models';
 import { assertCatalogueComplete } from './modules/subscriptions/subscriptions.seed';
@@ -25,8 +26,8 @@ async function main(): Promise<void> {
   }
   if (!usesRedis()) await startWorkers();
 
-  const server = createApp().listen(e.PORT, () =>
-    logger.info({ port: e.PORT, env: e.NODE_ENV }, 'society-api listening'),
+  const server = applyServerTimeouts(
+    createApp().listen(e.PORT, () => logger.info({ port: e.PORT, env: e.NODE_ENV }, 'society-api listening')),
   );
 
   const shutdown = (signal: string) => {

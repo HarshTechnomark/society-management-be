@@ -144,3 +144,14 @@ export const idempotency = (opts: IdempotencyOptions = {}): RequestHandler =>
     },
     { idempotent: true },
   );
+
+/**
+ * `Idempotency-Key` optional: with the header the route behaves exactly like `idempotency()` (replay, `409 IDEMPOTENCY_KEY_REUSED`,
+ * `409 REQUEST_IN_PROGRESS`); without it the request runs as before. For existing routes that the guard console (module 27) retries from its
+ * outbox with `Idempotency-Key = clientEventId`, where making the header required would break older callers. Left untagged, so the route
+ * registry reports `idempotent: false` (the key is not required).
+ */
+export const idempotencyWhenKeyed = (opts: IdempotencyOptions = {}): RequestHandler => {
+  const idem = idempotency(opts);
+  return (req, res, next) => (req.get('idempotency-key') ? idem(req, res, next) : next());
+};

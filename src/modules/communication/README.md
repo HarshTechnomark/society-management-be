@@ -137,3 +137,18 @@ Done in `communication.jobs.{common,notices,safety,maintenance,register}.ts`, `c
   16.3 must register `recordEmergencyResponse({ societyId, broadcastId, userId, unitId, status, channel: 'WHATSAPP' })` for WhatsApp button replies (without it the reply is logged and ignored).
 - Webhook (8.37): module 01 adapter contract gained `verifyWebhook(rawBody, headers, credentials)` and `parseWebhook(rawBody)` (`src/adapters/provider-adapter.ts`); the fake vendor signs `<x-webhook-timestamp>.<body>` with HMAC-SHA256 (`signFakeWebhook`).
 - Platform (8.35, 8.36): routes mounted in `app.ts` (`communicationPlatformRoutes`); `registerCommunication()` now installs the module 07 provider port (`moduleSevenProviders`, BR-16-28).
+
+## Module 27.5 addition: `GET /gate/notices`
+
+`communication.gate.{notices,routes}.ts` (mounted in `app.ts`): the guard console's read-only notice list (spec 27 F20 and section 17).
+`gate.visitors.view`, module 17 `gateDevice()`, `communication.notice_composer` (read), no query keys. Answers the last 20 `PUBLISHED`, not
+expired notices whose audience is `ROLES` with at least one role of the society in the `gate` or `work` scope, `publishedAt` desc:
+`{ id, title, bodyText, category, priority, isPinned, publishedAt, expiresAt }` (text only, no author, receipts or attachments). Contract
+details in `src/modules/gate-console/README.md` section 9.11; tests `tests/modules/communication/communication.gate.notices.test.ts`.
+
+## Module 27.6 change: device check on the gate emergency routes
+
+`GET /gate/emergency-broadcasts/active`, `GET /gate/emergency-broadcasts/:id/roll-call` and `POST /gate/emergency-broadcasts/:id/responses`
+now run module 17's `gateDevice()` after the permission (spec 27 2.1: every gate route needs the paired-device cookie; `401
+DEVICE_NOT_PAIRED` without it). The two reads answer `Cache-Control: no-store`. The test helper `commWorld().guard` signs in with a paired
+device. Contract for the console: `src/modules/gate-console/README.md` section 10.4.

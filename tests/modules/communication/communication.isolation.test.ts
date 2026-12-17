@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { InboxItem, closeDb } from '../../../src/models';
 import { as, login, memberUser } from '../../helpers/access';
+import { gateDeviceRow } from '../../helpers/gate';
 import { commWorld, idem, makeNotice, type CommWorld } from '../../helpers/communication';
 import { residentUser } from '../../helpers/residents';
 import { makeBuilding, makeUnit, setupSociety } from '../../helpers/society-setup';
@@ -27,7 +28,13 @@ beforeAll(async () => {
     sid: o.society.id!,
     c: o.c,
     res: res.c,
-    guard: as(await login(g, { app: 'GATE', societyId: o.society.id! }), 'GATE'),
+    guard: as(
+      {
+        ...(await login(g, { app: 'GATE', societyId: o.society.id! })),
+        sa_gate_device: (await gateDeviceRow(o.society.id!)).token, // 27.6: paired device of its own society
+      },
+      'GATE',
+    ),
   };
 }, 300_000);
 

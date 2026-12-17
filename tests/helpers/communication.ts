@@ -24,6 +24,7 @@ import { registerCommunicationJobs } from '../../src/modules/communication/commu
 import { setResidentPorts } from '../../src/modules/residents/residents.ports';
 import { registerResidents } from '../../src/modules/residents/residents.public';
 import { as, login, memberUser, idem } from './access';
+import { gateDeviceRow } from './gate';
 import { helpdeskWorld, resetHelpdesk } from './helpdesk';
 import { residentSociety, residentUser, resetResidents } from './residents';
 import { makeBuilding, makeUnit, memberOf, resetSetup, setupSociety } from './society-setup';
@@ -297,7 +298,14 @@ export async function commWorld(plan: 'STARTER' | 'STANDARD' | 'PREMIUM' = 'PREM
     secId: sec.user.id,
     tre: tre.c,
     acc: acc.c,
-    guard: as(await login(guardUser, { app: 'GATE', societyId: sid }), 'GATE'),
+    // 27.6: the module 16 gate routes run module 17's paired-device check, so the guard carries a device cookie of this society
+    guard: as(
+      {
+        ...(await login(guardUser, { app: 'GATE', societyId: sid })),
+        sa_gate_device: (await gateDeviceRow(sid)).token,
+      },
+      'GATE',
+    ),
     guardId: guardUser.id,
     a: { id: a.id },
     b: { id: b.id },

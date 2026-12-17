@@ -11,6 +11,7 @@ import { settings } from '../../src/modules/society-setup/society-setup.public';
 import { systemCtx } from '../../src/types/context';
 import { residentPortCalls } from '../../src/modules/residents/residents.ports';
 import { as, login, memberUser } from './access';
+import { gateDeviceRow } from './gate';
 import { idemKey, makeBuilding, makeUnit, memberOf, resetSetup, setupSociety } from './society-setup';
 
 /** Module 09 part 2 test setup: module 02 to 08 registrations, module 09 registrations and fresh placeholder ports. */
@@ -144,5 +145,8 @@ export async function loginTenant(s: Awaited<ReturnType<typeof residentsSociety>
 
 export async function guardOf(s: Awaited<ReturnType<typeof residentsSociety>>) {
   const user = await memberUser(s.society, 'guard', { name: 'Guard One' });
-  return { user, c: as(await login(user, { app: 'GATE' }), 'GATE') };
+  // spec 09 section 17: the /gate/* routes of module 09 also need module 17's paired-device cookie
+  const { token } = await gateDeviceRow(s.society.id!);
+  const cookies = await login(user, { app: 'GATE' });
+  return { user, c: as({ ...cookies, sa_gate_device: token }, 'GATE') };
 }

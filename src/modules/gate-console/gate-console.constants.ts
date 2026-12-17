@@ -87,6 +87,8 @@ export const LIMITS = {
   adminRangeDays: 90,
   /** BR-27-42 */
   retentionDays: 90,
+  /** 11.3 Sync health banner: an ACTIVE device not synced for more than this many hours. */
+  notSyncedHours: 24,
   /** 9.1 stale sweep */
   staleMinutes: 15,
   purgeBatch: 1000,

@@ -11,7 +11,13 @@ import { routeMeta } from '../societies/societies.guard';
 import { deviceOf, gateDevice } from '../gate/gate.public';
 import { ENT, LIMITS, PERM } from './gate-console.constants';
 import { receiveBatch } from './gate-console.batch.service';
-import { adminDetail, adminList, consoleConfig, deviceHistory } from './gate-console.service';
+import {
+  adminDetail,
+  adminList,
+  consoleConfig,
+  deviceHistory,
+  deviceSyncHealth,
+} from './gate-console.service';
 import { adminListQuery, batchBody, emptyQuery, historyQuery, idParam } from './gate-console.validation';
 
 /**
@@ -83,10 +89,11 @@ r.get(
   feature(ENT.offlineConsole, read),
   validate({ query: adminListQuery }),
   h(async (req, res) => {
-    const out = await adminList(req.ctx.society!.id, v(req).query);
+    const sid = req.ctx.society!.id;
+    const out = await adminList(sid, v(req).query);
     return res.status(200).json({
       success: true,
-      data: { items: out.data, summary: out.summary },
+      data: { items: out.data, summary: out.summary, devices: await deviceSyncHealth(sid) },
       message: 'OK',
       pagination: out.pagination,
     });

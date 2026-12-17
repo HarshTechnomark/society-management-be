@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AuditLog, GuardDevice, closeDb } from '../../../src/models';
+import { AuditLog, GuardDevice, Society, closeDb } from '../../../src/models';
 import { advance, setNow } from '../../../src/lib/clock';
 import { call, cookiesFrom, type Cookies } from '../../helpers/auth';
 import { as, idem, login, makeSociety } from '../../helpers/access';
 import { gateDeviceRow, gateWorld, resetGate, type GateWorld } from '../../helpers/gate';
 import { gatePortCalls } from '../../../src/modules/gate/gate.ports';
+import { flushAcl } from '../../../src/modules/access-control/access-control.cache';
+import { suspend } from '../../helpers/committee';
 
 /** Part 17.1 devices over HTTP (8.3, 8.13; T17-14, T17-15, T17-16, T17-32, T17-34). One Premium world (limit.guard_devices = 6) for the file. */
 afterAll(closeDb);
@@ -147,6 +149,31 @@ describe('17.1 guard devices', () => {
       },
     );
     expect([old.status, old.body.code]).toEqual([401, 'DEVICE_NOT_PAIRED']);
+  });
+
+  it('B10 heartbeat works while the society is SUSPENDED; admin device writes stay blocked (423)', async () => {
+    await suspend(w.sid);
+    try {
+      const hb = await gate(
+        '/gate/devices/heartbeat',
+        { appVersion: '1.4.3', pendingQueueSize: 1 },
+        { ...guardCookies, sa_gate_device: w.deviceToken },
+      );
+      expect(hb.status, JSON.stringify(hb.body)).toBe(200);
+      expect(hb.body.data.serverTime).toBeTruthy();
+      const blocked = await admin(
+        'post',
+        '/security/guard-devices',
+        { name: 'Suspended tablet', deviceType: 'TABLET' },
+        { headers: idem() },
+      );
+      expect([blocked.status, blocked.body.code]).toEqual([423, 'SOCIETY_SUSPENDED']);
+    } finally {
+      await Society.update({ status: 'ACTIVE', suspendedAt: null, suspensionCause: null } as never, {
+        where: { id: w.sid },
+      });
+      await flushAcl();
+    }
   });
 
   it('T17-16 device middleware: no cookie and another society device are DEVICE_NOT_PAIRED; a revoked device is DEVICE_REVOKED', async () => {

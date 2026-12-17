@@ -3,6 +3,7 @@ import { Pet, Resident, ResidentDocument, UnitResident, closeDb } from '../../..
 import { drainQueues } from '../../../src/lib/queue';
 import { setResidentPorts } from '../../../src/modules/residents/residents.ports';
 import { as, login, memberUser } from '../../helpers/access';
+import { gateDeviceRow } from '../../helpers/gate';
 import { listRoutes } from '../../../src/modules/access-control/access-control.registry';
 import { app } from '../../helpers/auth';
 import {
@@ -237,10 +238,13 @@ describe('T09-46 tenant isolation (part 1)', () => {
     const a = await residentSociety({ name: 'A CHS' });
     const b = await residentSociety({ name: 'B CHS' });
     const gate = as(
-      await login(await memberUser(a.society, 'guard', { name: 'Guard' }), {
-        app: 'GATE',
-        societyId: a.society.id!,
-      }),
+      {
+        ...(await login(await memberUser(a.society, 'guard', { name: 'Guard' }), {
+          app: 'GATE',
+          societyId: a.society.id!,
+        })),
+        sa_gate_device: (await gateDeviceRow(a.society.id!)).token, // 27.6: the gate route runs the paired-device check
+      },
       'GATE',
     );
     setResidentPorts({

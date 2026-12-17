@@ -203,11 +203,17 @@ export const part2Controller = {
   gateStart: h(async (req, res) =>
     ok(
       res,
-      await moves.startMove(req.ctx, sid(req), v(req).params.id, v(req).body, { gate: true }),
+      moves.gateMoveDto(
+        await moves.startMove(req.ctx, sid(req), v(req).params.id, v(req).body, { gate: true }),
+      ),
       'Move started',
     ),
   ),
   gateComplete: h(async (req, res) =>
-    ok(res, await moves.completeMove(req.ctx, sid(req), v(req).params.id, v(req).body), 'Move completed'),
+    ok(
+      res,
+      moves.gateMoveDto(await moves.completeMove(req.ctx, sid(req), v(req).params.id, v(req).body)),
+      'Move completed',
+    ),
   ),
 };

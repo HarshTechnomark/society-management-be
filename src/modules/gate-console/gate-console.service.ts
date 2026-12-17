@@ -200,6 +200,48 @@ export async function adminList(societyId: number, q: AdminListQuery) {
   };
 }
 
+/**
+ * 11.3 "a device has not synced for more than 24 hours" (D25). One row per ACTIVE device of the society, whatever the list filters.
+ * `lastSyncedAt` = the later of the newest COMPLETED / PARTIAL batch and the last heartbeat that reported an empty queue
+ * (`pendingQueueSize = 0`: nothing was waiting, so the device was in sync then). `notSynced` is true when that time (or, when the device
+ * never synced, its `pairedAt`) is more than 24 hours old.
+ */
+export async function deviceSyncHealth(societyId: number) {
+  const devices = await GuardDevice.findAll({
+    where: { societyId, status: 'ACTIVE' },
+    attributes: ['id', 'name', 'pairedAt', 'lastSeenAt', 'appVersion', 'pendingQueueSize'],
+    order: [['id', 'ASC']],
+  });
+  if (!devices.length) return [];
+  const byDevice = new Map<number, Date | null>();
+  for (const d of devices) {
+    const row = await OfflineSyncBatch.findOne({
+      where: { societyId, deviceId: d.id, status: { [Op.in]: ['COMPLETED', 'PARTIAL'] } },
+      attributes: ['receivedAt'],
+      order: [['receivedAt', 'DESC']],
+    });
+    byDevice.set(d.id, row?.receivedAt ?? null);
+  }
+  const cutoff = now().getTime() - LIMITS.notSyncedHours * 3_600_000;
+  return devices.map(d => {
+    const lastBatchAt = byDevice.get(d.id) ?? null;
+    const emptyAt = d.pendingQueueSize === 0 ? d.lastSeenAt : null;
+    const times = [lastBatchAt, emptyAt].filter((x): x is Date => !!x).map(x => x.getTime());
+    const lastSyncedAt = times.length ? new Date(Math.max(...times)) : null;
+    const since = lastSyncedAt ?? d.pairedAt;
+    return {
+      deviceId: d.id,
+      deviceName: d.name,
+      appVersion: d.appVersion,
+      lastSeenAt: d.lastSeenAt,
+      pendingQueueSize: d.pendingQueueSize,
+      lastBatchAt,
+      lastSyncedAt,
+      notSynced: !!since && since.getTime() < cutoff,
+    };
+  });
+}
+
 export async function adminDetail(societyId: number, id: number) {
   const r = await OfflineSyncBatch.findOne({ where: { id, societyId } });
   if (!r) throw new NotFoundError(ERR.notFound, 'Sync batch not found');

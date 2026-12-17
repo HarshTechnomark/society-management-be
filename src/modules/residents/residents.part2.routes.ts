@@ -2,11 +2,12 @@ import { Router, type RequestHandler } from 'express';
 import { validate } from '../../middlewares/validate.middleware';
 import { rateLimit } from '../../middlewares/rateLimit.middleware';
 import { requireRecentAuth } from '../../middlewares/recentAuth.middleware';
-import { idempotency } from '../../middlewares/idempotency.middleware';
+import { idempotency, idempotencyWhenKeyed } from '../../middlewares/idempotency.middleware';
 import { requireFeature as feature } from '../../middlewares/entitlement.middleware';
 import { societyMiddleware } from '../../middlewares/society.middleware';
 import { authenticatedOnly, requirePermission as can } from '../../middlewares/permission.middleware';
 import { tag } from '../access-control/access-control.registry';
+import { gateDevice } from '../gate/gate.middleware';
 import { part2Controller as c } from './residents.part2.controller';
 import { part2Schemas as s } from './residents.part2.validation';
 import { FEATURE as F } from './residents.constants';
@@ -377,11 +378,13 @@ r.post(
   c.myMoveCancel,
 );
 
-// ---- move requests (guard console)
+// ---- move requests (guard console). Spec 09 section 17: every /gate/* route also runs module 17's `gateDevice` (permission 403 first, then
+// the paired device 401). Start and complete take an optional `Idempotency-Key` (the module 27 console retries with its `clientEventId`).
 r.get(
   '/gate/move-requests',
   society(),
   can('gate.visitors.view'),
+  gateDevice(),
   validate({ query: s.gateQuery }),
   c.gateList,
 );
@@ -389,13 +392,17 @@ r.post(
   '/gate/move-requests/:id/start',
   society(),
   can('gate.visitors.edit'),
+  gateDevice(),
   validate({ params: s.idParam, body: s.gateStart }),
+  idempotencyWhenKeyed(),
   c.gateStart,
 );
 r.post(
   '/gate/move-requests/:id/complete',
   society(),
   can('gate.visitors.edit'),
+  gateDevice(),
   validate({ params: s.idParam, body: s.moveComplete }),
+  idempotencyWhenKeyed(),
   c.gateComplete,
 );

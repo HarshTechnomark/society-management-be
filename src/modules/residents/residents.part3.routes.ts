@@ -6,6 +6,7 @@ import { requireFeature as feature } from '../../middlewares/entitlement.middlew
 import { societyMiddleware } from '../../middlewares/society.middleware';
 import { requirePermission as can } from '../../middlewares/permission.middleware';
 import { tag } from '../access-control/access-control.registry';
+import { gateDevice } from '../gate/gate.middleware';
 import { FEATURE3 } from './residents.part3.constants';
 import { permitController as pc } from './residents.renovations.controller';
 import { permitSchemas as ps } from './residents.renovations.validation';
@@ -174,6 +175,7 @@ r.get(
   '/gate/renovation-permits',
   society(),
   can('gate.visitors.view'),
+  gateDevice(), // spec 09 section 17: every /gate/* route runs module 17's paired-device check
   feature(P, read),
   validate({ query: ps.gate }),
   pc.gate,

@@ -132,7 +132,7 @@ Deviations from the spec (known, accepted):
 
 Spec 8.3, 8.4, 8.6, 8.13; BR-17-1 to 13, 46 to 50; 6.4 to 6.6. Routes:
 
-- Gate: `POST /gate/devices/pair` (no session, no society; rate limit 10 / 15 min / IP; sets the `sa_gate_device` cookie, BR-17-4), `POST /gate/devices/heartbeat`,
+- Gate: `POST /gate/devices/pair` (no session, no society; rate limit 10 / 15 min / IP; sets the `sa_gate_device` cookie, BR-17-4), `POST /gate/devices/heartbeat` (allowed while SUSPENDED: keep-alive for the `safety` offline-check job),
   `GET /gate/shift/guards` and `POST /gate/shift/login` (`gateDevice({ sessionless: true })`; login: PIN under the device row lock, BR-17-7, `sessions.issueForUser`
   with `amr ['PIN']`, takeover BR-17-8, roster pick BR-17-9, `staff.recordGuardDuty` IN), `POST /gate/shift/pin` (OTP session), `POST /gate/shift/end` (`endShiftCore`),
   `POST /gate/shift/handovers/:shiftId/acknowledge`, `GET|POST /gate/patrol/rounds`, `POST /gate/patrol/rounds/:id/start`, `POST /gate/patrol/scans`.
@@ -225,3 +225,21 @@ Spec 8.8, 8.9, 8.14, 9.1 (the jobs not owned by 17.1), 10; BR-17-38 to 45, 51, 5
 
 - Run tests with `--maxWorkers=1 --testTimeout=120000`; `gateWorld(plan)` signs in through the API and creates buildings, units, two gates and a guard (about 10 s).
 - `notify()` runs the real module 16 engine only when `M16_REAL_NOTIFY=1` (see `tests/setup/real-notify.ts`); otherwise the stand-in records the call in the dev inbox.
+
+## Module 27.6 changes (guard console safety screens)
+
+- NEW `gate.safety.events.ts` replaces the foundation handlers of `SOS_RAISE`, `SOS_ACK`, `SOS_RESOLVE` and `INCIDENT_CREATE` (registered in
+  `gate.events.ts`): the payload is validated with the online route's Zod schema (`REJECTED VALIDATION_FAILED` instead of a database error
+  that failed the whole module 27 batch); `SOS_ACK` / `SOS_RESOLVE` accept `targetClientEventId` (`ACTION_TARGET` byClientEventId); an offline
+  SOS deduped onto the flat's open SOS (BR-17-40) is APPLIED, a resend of the same `clientEventId` stays DUPLICATE (spec 27 5.9).
+- `POST /gate/sos/:id/acknowledge` (and the admin one) now pass `clientEventId` to the audit row; acknowledge and resolve with an already
+  applied `clientEventId` answer `200` with the alert (same alert) or `409 CLIENT_EVENT_CONFLICT` (another alert).
+- `GET /gate/sos/active` items add `raisedVia`, `acknowledgedByUserId`, `acknowledgedAt`, `responderUpdatedAt` (additive) and the answer is
+  `Cache-Control: no-store`. The realtime `sos.*` payload is unchanged.
+- Full contract: `src/modules/gate-console/README.md` section 10.
+
+## Module 27.7 change (guard console shift handover)
+
+- `POST /gate/shift/login` `pendingHandover` keeps `fromShiftId` and `fromGuard` (spec 8.4.3) and adds `endedAt`, `handoverNote`,
+  `handoverChecklist`, `handoverSnapshot` and `handedToMe` (additive), so the incoming guard reads the summary before
+  `POST /gate/shift/handovers/:shiftId/acknowledge` (spec 27 US-27-13). Full contract: `src/modules/gate-console/README.md` section 11.3.

@@ -1,6 +1,6 @@
 import type { Transaction } from 'sequelize';
 import type { z } from 'zod';
-import { VisitorEntry } from '../../models';
+import { Delivery, VisitorEntry } from '../../models';
 import { UnprocessableError, ValidationError } from '../../utils/errors';
 import type { Ctx } from '../../types/context';
 import { ENTITY, ERR } from './gate.constants';
@@ -61,10 +61,22 @@ async function entryTarget(ctx: Ctx, e: GateEvent, t: Transaction): Promise<numb
   }
   throw notFound(ERR.entryNotFound, 'Visitor entry');
 }
-const deliveryTarget = (e: GateEvent): number => {
-  if (!e.targetId) throw notFound(ERR.deliveryNotFound, 'Delivery');
-  return e.targetId;
-};
+/**
+ * `targetId`, or the parcel received offline in this or an earlier batch (`targetClientEventId`, `uq_deliveries_client_event`): a parcel received
+ * and collected (or returned) during the same outage (module 27 BR-27-23, spec 27 8.3).
+ */
+async function deliveryTarget(ctx: Ctx, e: GateEvent, t: Transaction): Promise<number> {
+  if (e.targetId) return e.targetId;
+  if (e.targetClientEventId) {
+    const row = await Delivery.findOne({
+      where: { societyId: ctx.society!.id, clientEventId: e.targetClientEventId },
+      attributes: ['id'],
+      transaction: t,
+    });
+    if (row) return row.id;
+  }
+  throw notFound(ERR.deliveryNotFound, 'Delivery');
+}
 
 const create: Handler = async (ctx, site, e, t) => {
   const body = parse(s.walkIn, e);
@@ -114,12 +126,12 @@ const deliveryReceive: Handler = async (ctx, site, e, t) => {
   return { entityType: ENTITY.delivery, entityId: r.id, duplicate: r.duplicate };
 };
 const deliveryCollect: Handler = async (ctx, site, e, t) => {
-  const r = await collectDelivery(ctx, site, deliveryTarget(e), parse(s.collect, e), t);
+  const r = await collectDelivery(ctx, site, await deliveryTarget(ctx, e, t), parse(s.collect, e), t);
   if (isDeferred(r)) return r;
   return { entityType: ENTITY.delivery, entityId: r.id };
 };
 const deliveryReturn: Handler = async (ctx, _site, e, t) => {
-  const r = await returnDelivery(ctx, deliveryTarget(e), parse(s.deliveryReturn, e), t);
+  const r = await returnDelivery(ctx, await deliveryTarget(ctx, e, t), parse(s.deliveryReturn, e), t);
   return { entityType: ENTITY.delivery, entityId: r.id };
 };
 

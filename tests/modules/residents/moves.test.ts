@@ -16,6 +16,7 @@ import { runDepositRefunds } from '../../../src/modules/residents/residents.move
 import { syncLinksFor } from '../../../src/modules/residents/residents.jobs';
 import { systemCtx } from '../../../src/types/context';
 import { makeUnit } from '../../helpers/society-setup';
+import { as, login } from '../../helpers/access';
 import {
   activeTenancy,
   docItem,
@@ -400,6 +401,66 @@ describe('start and complete (BR-09-46, 47, T09-24, T09-25)', () => {
     expect(
       (await guard.c('get', '/gate/move-requests', undefined, { query: { date: '2026-12-25' } })).body.code,
     ).toBe('VALIDATION_FAILED');
+  });
+
+  it('guard console (27.5): the list carries version; start and complete replay with an Idempotency-Key; the device cookie is required', async () => {
+    const s = await residentsSociety();
+    await ownerOf(s);
+    const guard = await guardOf(s);
+    const r = await create(s.c, s, { moveDate: '2026-11-01' });
+    const id = r.body.data.id as number;
+    const list = await guard.c('get', '/gate/move-requests');
+    expect(list.body.data[0]).toMatchObject({ id, status: 'APPROVED', version: r.body.data.version });
+    // the module 17 public reader keeps the spec 09 shape (no version)
+    expect((await moveRequests.listForGate(s.society.id!, '2026-11-01'))[0]).not.toHaveProperty('version');
+
+    const startBody = { gatePassCode: r.body.data.gatePassCode, version: r.body.data.version };
+    const key = { 'Idempotency-Key': '27500000-0000-4000-8000-000000000001' };
+    const first = await guard.c('post', `/gate/move-requests/${id}/start`, startBody, { headers: key });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    // the gate answer is the list item plus times: no pass code, dues, deposit, requester or mover mobile
+    expect(Object.keys(first.body.data).sort()).toEqual(
+      [...Object.keys(list.body.data[0]), 'startedAt', 'completedAt'].sort(),
+    );
+    expect(first.body.data).toMatchObject({ id, status: 'IN_PROGRESS', completedAt: null });
+    const again = await guard.c('post', `/gate/move-requests/${id}/start`, startBody, { headers: key });
+    expect([again.status, again.headers['idempotent-replay']]).toEqual([200, 'true']);
+    expect(again.body).toEqual(first.body);
+    // without the key a retry is refused by the state machine (unchanged behaviour)
+    expect((await guard.c('post', `/gate/move-requests/${id}/start`, startBody)).body.code).toBe(
+      'STALE_VERSION',
+    );
+
+    const doneBody = { version: first.body.data.version, note: 'Truck left' };
+    const doneKey = { 'Idempotency-Key': '27500000-0000-4000-8000-000000000002' };
+    const done = await guard.c('post', `/gate/move-requests/${id}/complete`, doneBody, { headers: doneKey });
+    expect(done.body.data.status, JSON.stringify(done.body)).toBe('COMPLETED');
+    const done2 = await guard.c('post', `/gate/move-requests/${id}/complete`, doneBody, { headers: doneKey });
+    expect([done2.status, done2.headers['idempotent-replay'], done2.body.data.status]).toEqual([
+      200,
+      'true',
+      'COMPLETED',
+    ]);
+    const reused = await guard.c(
+      'post',
+      `/gate/move-requests/${id}/complete`,
+      { ...doneBody, note: 'Other' },
+      { headers: doneKey },
+    );
+    expect([reused.status, reused.body.code]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
+
+    // no paired-device cookie: 401 on every gate move route and on the renovation list
+    const bare = as(await login(guard.user, { app: 'GATE' }), 'GATE');
+    for (const [m, p, b] of [
+      ['get', '/gate/move-requests', undefined],
+      ['post', `/gate/move-requests/${id}/start`, startBody],
+      ['post', `/gate/move-requests/${id}/complete`, doneBody],
+      ['get', '/gate/renovation-permits', undefined],
+    ] as const) {
+      const x = await bare(m, p, b);
+      expect([x.status, x.body.code], `${m} ${p}`).toEqual([401, 'DEVICE_NOT_PAIRED']);
+    }
+    expect((await guard.c('get', '/gate/renovation-permits')).status).toBe(200);
   });
 
   it('an admin starts a move on its date without a code; before the date it is refused', async () => {

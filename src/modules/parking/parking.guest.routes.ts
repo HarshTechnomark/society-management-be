@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { validate } from '../../middlewares/validate.middleware';
-import { idempotency } from '../../middlewares/idempotency.middleware';
+import { idempotency, idempotencyWhenKeyed } from '../../middlewares/idempotency.middleware';
 import { rateLimit } from '../../middlewares/rateLimit.middleware';
 import { requireFeature } from '../../middlewares/entitlement.middleware';
 import { societyMiddleware } from '../../middlewares/society.middleware';
@@ -108,5 +108,6 @@ r.post(
   gateDevice(),
   write(ENT.visitorParking),
   validate({ ...idp, body: b.checkOut }),
+  idempotencyWhenKeyed(), // module 27 lane B GUEST_PARKING_CHECK_OUT: optional key, a replay answers the first response
   c.checkOut,
 );

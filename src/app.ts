@@ -64,6 +64,7 @@ import { helpdeskAdminRoutes } from './modules/helpdesk/helpdesk.admin.routes';
 import { helpdeskMeRoutes } from './modules/helpdesk/helpdesk.me.routes';
 import { noticeRoutes } from './modules/communication/communication.notices.routes';
 import { emergencyRoutes } from './modules/communication/communication.emergency.routes';
+import { communicationGateRoutes } from './modules/communication/communication.gate.routes';
 import { surveyRoutes } from './modules/communication/communication.surveys.routes';
 import { communicationMeRoutes } from './modules/communication/communication.me.routes';
 import { communicationInboxRoutes } from './modules/communication/communication.inbox.routes';
@@ -218,6 +219,7 @@ export function createApp(): Express {
   // module 16 (16.1): notices admin
   api.use(noticeRoutes);
   api.use(emergencyRoutes); // module 16.3: emergency broadcasts, gate roll-call
+  api.use(communicationGateRoutes); // module 16 for 27.5: GET /gate/notices (guard console F20)
   api.use(surveyRoutes); // module 16.3: surveys and resident survey routes
   // module 16 (16.2): resident notices, notification bells, preferences, push subscriptions
   api.use(communicationMeRoutes);

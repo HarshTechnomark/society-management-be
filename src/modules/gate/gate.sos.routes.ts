@@ -96,7 +96,10 @@ r.get(
   society(),
   can(PERM.gateSos),
   device(),
-  h(async (req, res) => ok(res, await svc.activeForGate(societyIdOf(req.ctx)))),
+  h(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store'); // unmasked raiser mobile (BR-27-67)
+    return ok(res, await svc.activeForGate(societyIdOf(req.ctx)));
+  }),
 );
 r.post(
   '/gate/sos/:id/acknowledge',
@@ -105,7 +108,9 @@ r.post(
   can(PERM.gateSos),
   device(),
   validate({ params: s.idParam, body: s.acknowledge }),
-  h(async (req, res) => ok(res, await svc.acknowledge(req.ctx, v(req).params.id), 'Acknowledged')),
+  h(async (req, res) =>
+    ok(res, await svc.acknowledge(req.ctx, v(req).params.id, v(req).body.clientEventId), 'Acknowledged'),
+  ),
 );
 r.post(
   '/gate/sos/:id/responder-status',
@@ -160,7 +165,9 @@ r.post(
   society(),
   can(PERM.incidentsEdit),
   validate({ params: s.idParam, body: s.acknowledge }),
-  h(async (req, res) => ok(res, await svc.acknowledge(req.ctx, v(req).params.id), 'Acknowledged')),
+  h(async (req, res) =>
+    ok(res, await svc.acknowledge(req.ctx, v(req).params.id, v(req).body.clientEventId), 'Acknowledged'),
+  ),
 );
 r.post(
   '/security/sos/:id/resolve',
